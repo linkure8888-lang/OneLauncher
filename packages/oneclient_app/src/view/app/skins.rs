@@ -101,11 +101,16 @@ impl Component for Skins {
             grid.into_element()
         };
 
+        // torin double-counts horizontal padding on a width-fill child inside
+        // a ScrollArea: the page then overflows the window edge by the padding
+        // amount. The padding belongs on the wrapper outside the scroll area,
+        // like the other pages do.
         rect()
             .vertical()
             .width(Size::fill())
             .height(Size::fill())
             .overflow(Overflow::Clip)
+            .padding(Gaps::new(0., 40., 40., 40.))
             .child(
                 ScrollArea::new()
                     .width(Size::fill())
@@ -114,7 +119,6 @@ impl Component for Skins {
                         rect()
                             .vertical()
                             .width(Size::fill())
-                            .padding(Gaps::new(0., 40., 40., 40.))
                             .spacing(24.)
                             .child(
                                 rect()
