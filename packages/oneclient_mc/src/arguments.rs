@@ -90,17 +90,20 @@ pub fn performance_flags(
 ) -> Vec<String> {
     // Commit the whole heap up front: growing it during boot costs GC
     // cycles, and the OS only maps pages that are actually touched.
-    let mut flags = vec![format!("-Xms{}M", mem_max)];
+    // IgnoreUnrecognizedVMOptions comes first so an option a future JDK
+    // retires can never abort the boot; on Java 25 the G1 sizing options are
+    // still experimental and abort the JVM without the unlock below.
+    let mut flags = vec![
+        format!("-Xms{}M", mem_max),
+        "-XX:+IgnoreUnrecognizedVMOptions".to_string(),
+        "-XX:+UnlockExperimentalVMOptions".to_string(),
+    ];
 
     let collector_chosen = custom_args.iter().any(|arg| is_collector_flag(arg));
 
     let use_zgc =
         !collector_chosen && java_major >= 21 && is_64_bit(java_arch) && mem_max >= ZGC_MIN_HEAP_MB;
     let use_g1 = !collector_chosen && !use_zgc && java_major >= 8;
-
-    if (use_zgc || use_g1) && java_major == 24 {
-        flags.push("-XX:+UnlockExperimentalVMOptions".to_string());
-    }
 
     if use_zgc {
         flags.push("-XX:+UseZGC".to_string());
@@ -135,7 +138,6 @@ pub fn performance_flags(
     // skip re-verifying every class of a fat modpack and start faster.
     // An outdated archive is dropped automatically, never a hard failure.
     if java_major >= 24 {
-        flags.push("-XX:+IgnoreUnrecognizedVMOptions".to_string());
         flags.push("-XX:+AutoCreateSharedArchive".to_string());
         flags.push(format!("-XX:SharedArchiveFile={CDS_ARCHIVE_NAME}"));
     }
@@ -812,6 +814,8 @@ mod tests {
                 flags,
                 vec![
                     format!("-Xms{mem}M"),
+                    "-XX:+IgnoreUnrecognizedVMOptions".to_string(),
+                    "-XX:+UnlockExperimentalVMOptions".to_string(),
                     "-XX:+UseG1GC".to_string(),
                     "-XX:+ParallelRefProcEnabled".to_string(),
                 ],
@@ -840,7 +844,11 @@ mod tests {
             );
             assert_eq!(
                 flags,
-                vec!["-Xms16384M"],
+                vec![
+                    "-Xms16384M",
+                    "-XX:+IgnoreUnrecognizedVMOptions",
+                    "-XX:+UnlockExperimentalVMOptions"
+                ],
                 "{arg} should leave only the collector-independent flags"
             );
         }
@@ -887,7 +895,9 @@ mod tests {
 
         let j25_zgc = flags(25, "amd64", 16384);
         assert!(j25_zgc.contains(&"-XX:+UseCompactObjectHeaders".to_string()));
-        assert!(!j25_zgc.contains(&"-XX:+UnlockExperimentalVMOptions".to_string()));
+        // the unlock is always emitted now: java 25 still treats the G1
+        // sizing options as experimental and aborts without it
+        assert!(j25_zgc.contains(&"-XX:+UnlockExperimentalVMOptions".to_string()));
 
         assert!(flags(25, "amd64", 4096).contains(&"-XX:+UseCompactObjectHeaders".to_string()));
     }
@@ -941,9 +951,10 @@ mod tests {
             flags(25, "aarch64", 16384),
             vec![
                 "-Xms16384M",
+                "-XX:+IgnoreUnrecognizedVMOptions",
+                "-XX:+UnlockExperimentalVMOptions",
                 "-XX:+UseZGC",
                 "-XX:+UseCompactObjectHeaders",
-                "-XX:+IgnoreUnrecognizedVMOptions",
                 "-XX:+AutoCreateSharedArchive",
                 "-XX:SharedArchiveFile=remix-cds.jsa",
             ]
@@ -956,6 +967,8 @@ mod tests {
             flags(21, "amd64", 256),
             vec![
                 "-Xms256M",
+                "-XX:+IgnoreUnrecognizedVMOptions",
+                "-XX:+UnlockExperimentalVMOptions",
                 "-XX:+UseG1GC",
                 "-XX:+ParallelRefProcEnabled",
                 "-XX:MaxGCPauseMillis=100",
@@ -973,7 +986,14 @@ mod tests {
 
     #[test]
     fn a_java_7_runtime_is_left_untouched() {
-        assert_eq!(flags(7, "amd64", 4096), vec!["-Xms4096M"]);
+        assert_eq!(
+            flags(7, "amd64", 4096),
+            vec![
+                "-Xms4096M",
+                "-XX:+IgnoreUnrecognizedVMOptions",
+                "-XX:+UnlockExperimentalVMOptions",
+            ]
+        );
     }
 
     fn install_jars(tag: &str, jars: &[&str]) -> (std::path::PathBuf, std::path::PathBuf) {
