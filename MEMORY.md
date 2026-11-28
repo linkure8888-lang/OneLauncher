@@ -194,6 +194,21 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
 - patch_outdated_runtime compares version_key(current) < package.java_version — with
   [25,0,5,1,2] vs [25,0,5,1] no re-download loop.
 
+### v2.12.6 released (2026-11-28, late)
+- User asked for a "lightest possible rewrite"; honest answer: no engine rewrite, instead
+  profile.release now fat LTO + codegen-units=1 (+ strip), auto-preset vsync=false
+  (FPS cap at refresh already syncs without input lag). Bundle staging tests that referenced
+  the removed catalog_revision() were deleted; core tests green again (CI was red since the
+  bundle purge, now fixed).
+- Released v2.12.6: tag pushed, Release workflow success, latest.json verified
+  (version 2.12.6, darwin app / appimage / windows nsis, format field present).
+  v2.12.5 release + tag deleted via API; only v2.12.6 remains.
+- v2.12.6 carries: OneConfig 1.9.4 rebrand, module switches removal, hitsound/pickups/saturation
+  removal, cosmetics card spacing + skins page padding fix (torin double-count), crash dialog
+  wrap fix, servers list removal, Java security floor + background runtime updates, asInvoker
+  manifest, major-alias download fix, Hitman UI profile (local configs), JVM speed flags.
+- Java on the user machine: 25.0.5.1+2 installed and registered manually (verified sha).
+
 ## Keys, secrets and endpoints
 
 - Discord Application ID: `1569698419491217500` (`oneclient_common/src/constants.rs`).
