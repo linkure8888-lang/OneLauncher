@@ -176,6 +176,24 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
 - WATCH: the #[cfg(any())] in view/app/mod.rs used to hide the server catalog; fixed so the mods
   browser is active again. Do not re-point cfg(any()) at browser.
 
+### Java install failure root cause (2026-11-28, evening)
+- Symptom: "Установка Java не удалась" — download of microsoft-jdk-25.0.5.1-windows-x64.zip
+  failed the checksum (downloaded sha256 82ce06e0..., expected 0c5f4cbd...).
+- Root cause: Microsoft's aka.ms VERSIONED alias (microsoft-jdk-25.0.5.1-windows-x64.zip)
+  serves a DIFFERENT archive (221,478,876 bytes) than the one the sha256sum file describes
+  (220,889,971 bytes via the major-only alias). Verified by downloading the major alias:
+  its sha256 matches the checksum exactly (0c5f4cbd...).
+- Fix in microsoft.rs: download through the same major-only alias the checksum was read
+  from; hash check fails safely if the alias drifts.
+- Microsoft's CVE fix = 25.0.5.1 (jdk-25.0.5.1+2), NOT 25.0.6. security_floor now accepts
+  both spellings: 25->[25,0,5,1], 21->[21,0,13,1], 17->[17,0,21,1] (Oracle's 21.0.14/17.0.22
+  pass because they sort above the rebuild floors).
+- Machine unblocked immediately: unzipped the verified archive into both profiles'
+  metadata/java/microsoft-jdk-25.0.5.1-windows-x64/ and registered java_versions rows
+  (version "25.0.5.1.2"). javaw -version = 25.0.5.1+2 LTS.
+- patch_outdated_runtime compares version_key(current) < package.java_version — with
+  [25,0,5,1,2] vs [25,0,5,1] no re-download loop.
+
 ## Keys, secrets and endpoints
 
 - Discord Application ID: `1569698419491217500` (`oneclient_common/src/constants.rs`).
