@@ -500,13 +500,14 @@ impl JavaService {
 
 /// OpenJDK CPU releases a vendor-managed runtime must reach before a game
 /// session is allowed to use it. Java4Shell (CVE-2026-114938) is a HotSpot
-/// Base64 decoder overflow reachable from a hostile server; these are the
-/// builds it was fixed upstream in. Anything older is re-downloaded.
-fn security_floor(major: u32) -> Option<(u32, u32, u32)> {
+/// Base64 decoder overflow reachable from a hostile server. Microsoft shipped
+/// its fix as a rebuild of the affected line (25.0.5.1), Oracle as the next
+/// patch (21.0.14, 17.0.22); the floors accept both spellings.
+fn security_floor(major: u32) -> Option<Vec<u32>> {
     match major {
-        25 => Some((25, 0, 6)),
-        21 => Some((21, 0, 14)),
-        17 => Some((17, 0, 22)),
+        25 => Some(version_key("25.0.5.1")),
+        21 => Some(version_key("21.0.13.1")),
+        17 => Some(version_key("17.0.21.1")),
         _ => None,
     }
 }
@@ -514,11 +515,11 @@ fn security_floor(major: u32) -> Option<(u32, u32, u32)> {
 /// An unparsable version is treated as below the floor: an unknown build
 /// must not be trusted to run a game against hostile servers.
 fn meets_security_floor(runtime: &JavaRuntime) -> bool {
-    let Some((a, b, c)) = security_floor(runtime.major) else {
+    let Some(floor) = security_floor(runtime.major) else {
         return true;
     };
     let key = version_key(&runtime.version);
-    key.len() >= 3 && (key[0], key[1], key[2]) >= (a, b, c)
+    key.len() >= 3 && key >= floor
 }
 
 /// Ranked highest-first the default vendor beats every other, a kit beats a
@@ -612,14 +613,24 @@ mod tests {
 
     #[test]
     fn runtimes_below_the_java4shell_floor_are_rejected() {
-        // 25.0.5.0.2 is what the launcher currently ships; the overflow was
-        // patched upstream in 25.0.6
+        // 25.0.5.0.2 is what the launcher used to ship; Microsoft patched the
+        // overflow by rebuilding the line as 25.0.5.1
         let vulnerable = runtime(JavaVendor::Microsoft, "25.0.5.0.2", true);
-        let patched = runtime(JavaVendor::Microsoft, "25.0.6.0.1", true);
+        let patched = runtime(JavaVendor::Microsoft, "25.0.5.1.2", true);
         assert!(!meets_security_floor(&vulnerable));
         assert!(meets_security_floor(&patched));
-        // 21.0.13 and 17.0.21 are the affected builds there
+        assert!(meets_security_floor(&runtime(
+            JavaVendor::Microsoft,
+            "25.0.6.0.1",
+            true
+        )));
+        // Oracle's fix spellings must pass as well
         assert!(!meets_security_floor(&runtime(
+            JavaVendor::Adoptium,
+            "21.0.13",
+            true
+        )));
+        assert!(meets_security_floor(&runtime(
             JavaVendor::Adoptium,
             "21.0.13.1",
             true

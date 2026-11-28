@@ -104,7 +104,7 @@ async fn resolve_package(
     Ok(Some(
         JavaPackage {
             archive: MICROSOFT_EXT.1,
-            download_url: download_url(&build.filename),
+            download_url: download_url(major, arch)?.to_string(),
             java_version: build.java_version,
             name: build.filename,
             vendor: JavaVendor::Microsoft,
@@ -174,10 +174,16 @@ fn checksum_url(major: u32, arch: &str) -> JavaResult<Url> {
     ))?)
 }
 
-/// Prefer the versioned link the checksum names over the major-only one it was
-/// read through so the download cannot drift onto a newer build mid-release
-fn download_url(filename: &str) -> String {
-    format!("https://aka.ms/download-jdk/{filename}")
+/// Microsoft's versioned aliases can serve a different archive than the one
+/// the sha256sum file describes (25.0.5.1 shipped like that and every install
+/// failed the checksum), so the download goes through the same major-only
+/// alias the checksum was read from. The hash check still fails safely if
+/// Microsoft flips the alias onto a different build mid-release.
+fn download_url(major: u32, arch: &str) -> JavaResult<Url> {
+    Ok(Url::parse(&format!(
+        "https://aka.ms/download-jdk/microsoft-jdk-{major}-{MICROSOFT_OS}-{arch}.{}",
+        MICROSOFT_EXT.0
+    ))?)
 }
 
 fn publishes_host_build(major: u32, arch: &str) -> bool {
