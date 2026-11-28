@@ -179,9 +179,11 @@ split-debuginfo = "unpacked"
 strip = false
 
 [profile.release]
-codegen-units = 16
+# A launcher sits between the user and their game: startup and UI smoothness
+# beat build times, so the whole program is optimized as one unit.
+codegen-units = 1
 debug = "line-tables-only"
-lto = "thin"
+lto = "fat"
 opt-level = 3
 panic = "abort"
 split-debuginfo = "packed"

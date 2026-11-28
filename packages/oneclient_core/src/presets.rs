@@ -171,8 +171,10 @@ pub fn plan(hardware: &Hardware, requested_ram_mb: Option<u64>) -> Plan {
     };
 
     // Never ask the panel for more than it can show, never go below 60.
+    // VSync stays off: the FPS cap at the refresh rate already syncs the
+    // picture without the input latency vsync adds on top.
     let fps_cap = hardware.refresh_hz.clamp(30, 360);
-    let vsync = true;
+    let vsync = false;
 
     let (render_scale, render_distance, simulation_distance, graphics_mode, particles, mipmap): (
         f32,
