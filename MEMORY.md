@@ -222,6 +222,15 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
 - brand.cjs at %TEMP%/oc9 now always brands CHANGELOG.md (OneConfig->Remix Companion,
   Polyfrost->RemixClient, polyfrost.org->github repo).
 
+### GPT-6 Luna audit fixes (2026-11-29)
+- GPT-6 Luna (not Haiku) audited three flows; all three fixed and tested (core 396+36, world_backup 8):
+  1) clusters/reset.rs move_cluster_files now propagates read_dir errors (content rows are
+  reset before it, so silent failure would strand files); 2) world_backup signatures use
+  nanosecond mtimes (same-size rewrite in one second used to skip backups) + regression test;
+  3) restore_world_backup (app layer) claims the game dir like a launch does, releasing after,
+  so a racing launch cannot rename a world a game is writing to. Reused existing i18n keys.
+- Uncommitted: Haiku-peer lang edits (en_us/ru_RU two strings) still awaiting user decision.
+
 ## Keys, secrets and endpoints
 
 - Discord Application ID: `1569698419491217500` (`oneclient_common/src/constants.rs`).
