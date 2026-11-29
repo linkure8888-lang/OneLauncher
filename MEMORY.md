@@ -209,6 +209,19 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
   manifest, major-alias download fix, Hitman UI profile (local configs), JVM speed flags.
 - Java on the user machine: 25.0.5.1+2 installed and registered manually (verified sha).
 
+### ZipException crash: cause + fix (2026-11-29)
+- Crash: "ZipFile invalid LOC header (bad signature)" loading a OneConfig class; exit 0xffffffff.
+  Cause: I overwrote the deployed OneConfig jar WHILE the game was running (JVM had the file
+  open; the copy raced and left a corrupt nested ui-1.9.4.jar entry).
+- Fix: re-ran brand.cjs (with the CHANGELOG branding added into the build script itself) from
+  the pristine %TEMP%/oc9 pipeline; CRC-verified all 42 nested jars (bad=0); deployed to both
+  clusters with the game CLOSED; verified on-disk extraction. Game booted, world loaded,
+  clean quit. Lesson recorded: NEVER overwrite mod jars while the game runs.
+- Still on the user's machine: launch_args workaround '-XX:+UseG1GC' (installed launcher
+  binary is the pre-fix 2.12.6); reinstall of the fixed v2.12.6 setup clears it.
+- brand.cjs at %TEMP%/oc9 now always brands CHANGELOG.md (OneConfig->Remix Companion,
+  Polyfrost->RemixClient, polyfrost.org->github repo).
+
 ## Keys, secrets and endpoints
 
 - Discord Application ID: `1569698419491217500` (`oneclient_common/src/constants.rs`).
