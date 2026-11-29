@@ -115,16 +115,16 @@ fn safe_reason(reason: &str) -> String {
     }
 }
 
-fn modified_seconds(meta: &std::fs::Metadata) -> u64 {
+fn modified_nanos(meta: &std::fs::Metadata) -> u128 {
     meta.modified()
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map(|duration| duration.as_secs())
+        .map(|duration| duration.as_nanos())
         .unwrap_or_default()
 }
 
 async fn world_signature(world_dir: &Path) -> std::io::Result<u64> {
-    let mut items: Vec<(String, u64, u64)> = Vec::new();
+    let mut items: Vec<(String, u64, u128)> = Vec::new();
     let mut stack = vec![(world_dir.to_path_buf(), String::new())];
 
     while let Some((current, prefix)) = stack.pop() {
@@ -144,7 +144,9 @@ async fn world_signature(world_dir: &Path) -> std::io::Result<u64> {
                 stack.push((entry.path(), relative));
             } else if file_type.is_file() {
                 let meta = entry.metadata().await?;
-                items.push((relative, meta.len(), modified_seconds(&meta)));
+                // Second-granularity timestamps once let a same-size rewrite
+                // inside the same second pass as unchanged and skip a backup
+                items.push((relative, meta.len(), modified_nanos(&meta)));
             }
         }
     }
@@ -773,5 +775,33 @@ mod tests {
         assert!(plain_name("../escape").is_err());
         assert!(plain_name("a/b").is_err());
         assert!(plain_name("World").is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_same_size_rewrite_backs_up_even_in_one_second() {
+        let root = temp_root();
+        let world = root.join("saves/World");
+        let backups = root.join("backups/worlds/World");
+        seed_world(&world, &[0u8; 64]).await;
+
+        backup_at(&world, &backups, "World", "first", 5, true)
+            .await
+            .unwrap()
+            .expect("the first backup is created");
+
+        // Rewrite with the same length: with second-rounded timestamps this
+        // used to produce the same signature inside one second and skip the
+        // backup entirely
+        tokio::fs::write(world.join("region/r.0.0.mca"), [1u8; 64])
+            .await
+            .unwrap();
+
+        let second = backup_at(&world, &backups, "World", "second", 5, true)
+            .await
+            .unwrap()
+            .expect("a same-size rewrite must not be treated as unchanged");
+        assert!(second.file_name.contains("second"));
+
+        let _ = tokio::fs::remove_dir_all(root);
     }
 }

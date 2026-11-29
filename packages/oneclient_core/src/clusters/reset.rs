@@ -196,14 +196,16 @@ async fn move_cluster_files(cluster: &Cluster, report: &mut ResetReport) -> Laun
     });
 
     let mut moving: Vec<String> = Vec::new();
-    if let Ok(mut entries) = polyio::read_dir(&cluster_dir).await {
-        while let Ok(Some(entry)) = entries.next_entry().await {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if is_kept(cluster, &name, cover.as_deref()) {
-                continue;
-            }
-            moving.push(name);
+    // The content DB rows are already reset by the time this runs, so a
+    // silent directory read failure would strand files with no bookkeeping
+    // left to manage them: the reset must fail instead of pretending to win.
+    let mut entries = polyio::read_dir(&cluster_dir).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_kept(cluster, &name, cover.as_deref()) {
+            continue;
         }
+        moving.push(name);
     }
     if polyio::symlink_metadata(cluster_dir.join(OVERRIDE_LOCK))
         .await

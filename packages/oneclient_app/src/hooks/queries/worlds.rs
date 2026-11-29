@@ -1,6 +1,7 @@
 use std::future::Future;
 use std::path::{Path, PathBuf};
 
+use crate::i18n::t;
 use freya::prelude::spawn_in_window;
 use freya::query::{QueriesStorage, Query, QueryCapability, UseQuery, use_query};
 use notify::{Event, EventKind};
@@ -160,7 +161,31 @@ pub async fn restore_world_backup(
     let state = crate::launcher::state()?;
     let cluster = state.clusters.get(cluster_id).await?;
     let target = world.clone();
-    oneclient_core::restore_world_backup(&cluster, &target, &file_name).await?;
+
+    // The restore renames the world folder, which races with a game writing
+    // into it. The UI disables the button while a game runs, but a launch
+    // started between the check and this point would not know about the
+    // restore: claim the game directory so both sides are serialized.
+    let game_dir = cluster.game_dir()?;
+    let dedicated = cluster.uses_dedicated_dir();
+    state
+        .games
+        .claim_dir(cluster_id, &game_dir, !dedicated)
+        .map_err(|busy| match busy {
+            oneclient_core::DirBusy::Game(_) => {
+                LauncherError::Minecraft(t("oneclient.cluster.worlds.backups.in_use").to_string())
+            }
+            oneclient_core::DirBusy::Syncing(_) => {
+                LauncherError::Minecraft(t("oneclient.actions.launch.syncing").to_string())
+            }
+        })?;
+
+    let result = oneclient_core::restore_world_backup(&cluster, &target, &file_name).await;
+    // The claim only ever succeeds with no session tracked for the cluster,
+    // so dropping the whole record cannot hurt a running game
+    state.games.remove(cluster_id);
+    result?;
+
     invalidate_world_backups(cluster_id, world.clone()).await;
     invalidate_world_contents(cluster_id, world).await;
     Ok(())

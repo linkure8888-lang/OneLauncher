@@ -43,13 +43,14 @@ pub use clusters::{
 pub use disable_warnings::{DisableWarnings, fetch_disable_warnings};
 pub use error::{LauncherError, LauncherResult, SentryExclusion};
 pub use game::{
-    GameError, GameVersionInfo, GameVersionKind, LaunchedGame, LibrarySkin, OfflineSkin, SkinModel,
-    WorldBackupError, WorldBackupInfo, WorldBackupReport, WorldBackupResult, apply_library_skin,
-    backup_before_launch, backup_world, backup_worlds, delete_library_skin, get_loader_versions,
-    get_loaders_for_version, get_version_ids, get_versions_for_loader, import_library_skin,
-    launch_cluster, launch_cluster_with, launch_cluster_with_args, library_head_path,
-    library_skin_path, list_library_skins, list_world_backups, load_offline_skin,
-    remove_offline_cape, restore_world_backup, save_offline_skin, user_properties,
+    DirBusy, GameError, GameVersionInfo, GameVersionKind, LaunchedGame, LibrarySkin, OfflineSkin,
+    SkinModel, WorldBackupError, WorldBackupInfo, WorldBackupReport, WorldBackupResult,
+    apply_library_skin, backup_before_launch, backup_world, backup_worlds, delete_library_skin,
+    get_loader_versions, get_loaders_for_version, get_version_ids, get_versions_for_loader,
+    import_library_skin, launch_cluster, launch_cluster_with, launch_cluster_with_args,
+    library_head_path, library_skin_path, list_library_skins, list_world_backups,
+    load_offline_skin, remove_offline_cape, restore_world_backup, save_offline_skin,
+    user_properties,
 };
 pub use images::ImageCacheStore;
 pub use migration::launchers::{
