@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::checker::{JavaCheckInfo, check_java_runtime};
 use crate::data::java_executable_relative_path;
@@ -9,10 +9,53 @@ use oneclient_common::constants::JAVA_BIN;
 
 pub type LocatedJava = (PathBuf, JavaCheckInfo);
 
+/// Java runtimes the launcher itself downloaded live under `<data dir>/metadata/java`,
+/// two directories deep (`<vendor>/<jdk>/bin/java`). Scanning them here means a fresh
+/// profile — and a portable install visiting the same machine — reuses what the main
+/// install already has instead of downloading the same JDK all over again.
+fn launcher_managed_java_paths() -> Vec<PathBuf> {
+    let mut bases = Vec::new();
+    if let Ok(own) = oneclient_common::paths::data_dir() {
+        bases.push(Path::new(own).join("metadata").join("java"));
+    }
+    // `standard_dir` ignores the portable override, so a portable copy finds the
+    // regular install's runtimes on the same machine.
+    if let Ok(standard) = oneclient_common::paths::standard_dir() {
+        bases.push(Path::new(&standard).join("metadata").join("java"));
+    }
+
+    let mut found = Vec::new();
+    for base in bases {
+        scan_java_dir(&base, 3, &mut found);
+    }
+    found
+}
+
+fn scan_java_dir(dir: &Path, depth: u32, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let java_exe = dir.join(java_executable_relative_path());
+    if java_exe.is_file() {
+        found.push(java_exe);
+        // A jdk directory rarely nests another runtime, but keep walking so a
+        // rearranged layout is still discovered.
+    }
+    if depth == 0 {
+        return;
+    }
+    for entry in entries.flatten() {
+        if entry.file_type().is_ok_and(|ft| ft.is_dir()) {
+            scan_java_dir(&entry.path(), depth - 1, found);
+        }
+    }
+}
+
 /// Best first
 #[tracing::instrument(level = "debug")]
 pub async fn locate_java() -> JavaResult<Vec<LocatedJava>> {
-    let paths = internal_locate_java();
+    let mut paths = internal_locate_java();
+    paths.extend(launcher_managed_java_paths());
     let mut valid: Vec<LocatedJava> = Vec::new();
 
     for path in paths {
