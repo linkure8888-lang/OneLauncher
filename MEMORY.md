@@ -231,6 +231,23 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
   so a racing launch cannot rename a world a game is writing to. Reused existing i18n keys.
 - Uncommitted: Haiku-peer lang edits (en_us/ru_RU two strings) still awaiting user decision.
 
+### RemixLite live + batch 2 shipped (2026-12-01)
+- Cluster 26.3 Fabric is on the Lite set (17 jars: sodium/lithium/krypton/c2me/immediatelyfast/
+  badoptimizations/modernfix/ferritecore/asynclogger/scalablelux/servercore/dynamic-fps +
+  fabric-api/FLK + OneConfig/polycompose/remix-companion), 116 removed-overrides keep sync from
+  re-adding; quarantine + restore.cjs live on Desktop/RemixLite-откат. JEI external removed.
+- Companion batch 2 committed (aaa65676): Perf HUD (fps/ping/cps), Shield timer, Kill effect,
+  Totem fountain, Damage numbers, Low HP border, Toggle Sprint. One early crash fixed: never
+  build ItemStack in class initializers (components not bound yet) — lazy retry instead.
+- Installed launcher + Desktop RemixPortable both on fixed 2.12.6 binary (old 2.12.5 exe had
+  the pre-dc18ae40 flag order bug). launch_args UseG1GC workaround can be dropped after user
+  verifies.
+- Screen vision: tools/remix-shot.ps1 (needs -ExecutionPolicy Bypass), shots in %TEMP%/oc9/shots.
+- Repo cleanup: design/*.png|jpg untracked, .gitignore extended (lnk/tokens/design). RemixClient.lnk
+  deleted from Desktop per user.
+- Next: hide built-in mods in launcher UI (user ask), batch 2b features (trajectory, hitbox
+  customizer, own entity culling, stretched res, time changer, no render, streamer mode).
+
 ## Keys, secrets and endpoints
 
 - Discord Application ID: `1569698419491217500` (`oneclient_common/src/constants.rs`).
