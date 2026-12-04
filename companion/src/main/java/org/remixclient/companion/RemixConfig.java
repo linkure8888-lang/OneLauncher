@@ -47,6 +47,9 @@ public class RemixConfig extends Config {
     public static final int MIN_HIT_PARTICLES = 4;
     public static final int MAX_HIT_PARTICLES = 16;
 
+    public static final int MIN_LOW_HP = 10;
+    public static final int MAX_LOW_HP = 90;
+
     private static final String FILE_NAME = "remix-companion.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -66,6 +69,8 @@ public class RemixConfig extends Config {
     public boolean showPotions = false;
     public boolean showWatermark = false;
     public boolean showCoords = false;
+    public boolean showPerf = false;
+    public boolean showShield = false;
 
     /** Panel background opacity, kept as a plain field without a OneConfig switch. */
     public int opacity = 100;
@@ -80,6 +85,29 @@ public class RemixConfig extends Config {
     @Switch(title = "Player trail", description = "A soft particle trail behind you while walking.",
             category = "Visuals", subcategory = "Effects")
     public boolean trails = true;
+    @Switch(title = "Kill effect", description = "A particle burst when the entity you hit dies.",
+            category = "Visuals", subcategory = "Effects")
+    public boolean killEffect = true;
+    /** Kill burst colour, packed 0xRRGGBB, alpha decided at draw time. */
+    public int killEffectColor = 0x7C5CFF;
+    @Switch(title = "Totem fountain", description = "A golden particle fountain when a totem pops.",
+            category = "Visuals", subcategory = "Effects")
+    public boolean totemBurst = true;
+    @Switch(title = "Damage numbers", description = "Floating numbers near the crosshair when the target takes damage.",
+            category = "Visuals", subcategory = "Effects")
+    public boolean damageNumbers = true;
+    /** Damage number colour, packed 0xRRGGBB, alpha decided at draw time. */
+    public int damageNumbersColor = 0xE85C5C;
+    @Switch(title = "Low health warning", description = "A pulsing red screen border while low on health.",
+            category = "Visuals", subcategory = "Effects")
+    public boolean lowHpEnabled = false;
+    @Slider(title = "Low health threshold", description = "The warning turns on below this percentage of health.",
+            category = "Visuals", subcategory = "Effects",
+            min = MIN_LOW_HP, max = MAX_LOW_HP, step = 1)
+    public int lowHpPercent = 30;
+    @Switch(title = "Toggle sprint", description = "Keep sprinting while walking forward, without holding the sprint key.",
+            category = "Utils", subcategory = "Movement")
+    public boolean toggleSprint = true;
 
     @Slider(title = "Hit particles count", description = "How many particles one hit produces.",
             category = "Visuals", subcategory = "Effects",
@@ -193,6 +221,16 @@ public class RemixConfig extends Config {
         showPotions = other.showPotions;
         showWatermark = other.showWatermark;
         showCoords = other.showCoords;
+        showPerf = other.showPerf;
+        showShield = other.showShield;
+        killEffect = other.killEffect;
+        killEffectColor = other.killEffectColor;
+        totemBurst = other.totemBurst;
+        damageNumbers = other.damageNumbers;
+        damageNumbersColor = other.damageNumbersColor;
+        lowHpEnabled = other.lowHpEnabled;
+        lowHpPercent = other.lowHpPercent;
+        toggleSprint = other.toggleSprint;
         hitEffects = other.hitEffects;
         jumpCircles = other.jumpCircles;
         trails = other.trails;
@@ -273,6 +311,16 @@ public class RemixConfig extends Config {
         showPotions = false;
         showWatermark = false;
         showCoords = false;
+        showPerf = false;
+        showShield = false;
+        killEffect = true;
+        killEffectColor = 0x7C5CFF;
+        totemBurst = true;
+        damageNumbers = true;
+        damageNumbersColor = 0xE85C5C;
+        lowHpEnabled = false;
+        lowHpPercent = 30;
+        toggleSprint = true;
         hitEffects = true;
         jumpCircles = true;
         trails = true;
@@ -307,6 +355,10 @@ public class RemixConfig extends Config {
 
         hitParticleColor &= 0xFFFFFF;
         hitParticleCount = Math.max(MIN_HIT_PARTICLES, Math.min(MAX_HIT_PARTICLES, hitParticleCount));
+
+        killEffectColor &= 0xFFFFFF;
+        damageNumbersColor &= 0xFFFFFF;
+        lowHpPercent = Math.max(MIN_LOW_HP, Math.min(MAX_LOW_HP, lowHpPercent));
 
         if (placements == null) {
             placements = new LinkedHashMap<>();

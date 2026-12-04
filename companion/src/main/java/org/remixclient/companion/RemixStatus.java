@@ -70,6 +70,7 @@ final class RemixStatus implements RemixModule {
             int count = countTotems(player);
             if (lastTotemCount >= 0 && count < lastTotemCount) {
                 flashStartedAt = System.currentTimeMillis();
+                RemixCombatFx.INSTANCE.totemBurst(client, RemixCompanionClient.getConfig());
             }
             lastTotemCount = count;
         } catch (Throwable t) {

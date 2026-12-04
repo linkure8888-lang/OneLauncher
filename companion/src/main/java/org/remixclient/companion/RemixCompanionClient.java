@@ -170,6 +170,8 @@ public class RemixCompanionClient implements ClientModInitializer {
                 RemixKeystrokes.tick(client);
             }
             RemixJumpCircles.tick(client, config);
+            RemixSprint.tick(client, config);
+            RemixCombatFx.INSTANCE.tick(client, config);
             RemixHud.tick(client);
         } catch (Throwable t) {
             LOGGER.error("[Remix Companion] Tick handler failed.", t);
@@ -181,6 +183,7 @@ public class RemixCompanionClient implements ClientModInitializer {
         try {
             ClientPreAttackCallback.EVENT.register((client, player, slot) -> {
                 RemixHitEffects.onAttack(client, player, config);
+                RemixPerf.recordClick();
                 // Never cancel: the swing itself must always go through.
                 return false;
             });

@@ -23,7 +23,9 @@ public final class RemixHud {
             RemixTargetHud.INSTANCE,
             RemixPotions.INSTANCE,
             RemixWatermark.INSTANCE,
-            RemixCrosshair.INSTANCE);
+            RemixCrosshair.INSTANCE,
+            RemixPerf.INSTANCE,
+            RemixShield.INSTANCE);
 
     private static boolean broken;
 
@@ -64,6 +66,7 @@ public final class RemixHud {
         // can be switched back on and positioned.
         boolean editorOpen = client.gui.screen() instanceof RemixHudEditorScreen;
 
+        runIsolated("low hp", () -> RemixLowHp.render(context, client));
         runIsolated("totem flash", () -> RemixStatus.INSTANCE.renderFlash(context, client));
 
         for (RemixModule module : MODULES) {
@@ -72,6 +75,8 @@ public final class RemixHud {
             }
             runIsolated(module.id(), () -> drawModule(context, client, config, module));
         }
+
+        runIsolated("damage numbers", () -> RemixCombatFx.INSTANCE.renderFloaters(context, client));
     }
 
     private static void drawModule(GuiGraphicsExtractor context, Minecraft client,
