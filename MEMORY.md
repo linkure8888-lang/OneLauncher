@@ -22,13 +22,14 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
 | World backups | done | Auto before launch (changed worlds only, retention 5), manual backup + restore from Worlds → right-click → Backups… |
 | Offline skins/capes | done (needs in-game test) | Local HTTP texture server + `--userProperties`, shared dialog in Accounts and Wardrobe |
 | Branch / commits | done | Work lives on `remix/offline-and-rebrand`; `ce9849e7` features, `8e2a73d1` review fixes |
-| Crash autopsy | done | Suspected mods get a one-click **Disable** button |
+| Crash autopsy | done | Localized cause cards (RAM, Java/bitness, config, resource pack, mods, GPU driver) with one working fix button; suspected mods get a one-click **Disable** button |
 | Discord RPC | done | App ID `1569698419491217500`; Discord desktop must be running; large image optional |
 | Russian | done | `lang/ru_RU.json`, 100% of keys; machine-translated + curated, proofreading welcome |
 | Help tab | done | Settings → Help, feature guide + report/logs buttons |
 | Report button | placeholder | `ISSUES_URL` in `packages/oneclient_app/src/view/app/settings/help.rs` points to `https://github.com/linkure8888-lang/OneLauncher/issues/new/choose`; replace when the real repo exists |
 | MSI / release | **v2.12.0 published** | Tag pushed 2026-11-24 evening, workflow Release builds assets; old releases (v2.10.0…v2.11.5) deleted via API, only the actual one remains |
 | Hardware auto-tune | done | First launch of a cluster writes the hardware preset into `options.txt` automatically (only while the file does not exist yet); button in settings stays |
+| First-run wizard | done | 4-step rail: Language preview → Skin/offline account → Hardware preset → Ready/Play; gates (Location, Terms, Migration) stay before it; Bundles/Appearance are optional detours; skip never blocks the launcher |
 | CI / GitHub Actions | todo | fmt, clippy, tests, MSI, release signing |
 | Code signing (Authenticode) | skipped | User chose to skip; SmartScreen will warn |
 | ToS / Privacy | done | Bundled `assets/legal/{terms,privacy}.md` compiled into the binary (`TERMS_VERSION`/`PRIVACY_VERSION`), no network, no Polyfrost text. Repo copies in `docs/` |
@@ -231,6 +232,13 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
   so a racing launch cannot rename a world a game is writing to. Reused existing i18n keys.
 - Uncommitted: Haiku-peer lang edits (en_us/ru_RU two strings) still awaiting user decision.
 
+### RemixLite DEFERRED to future plans (2026-12-01, user decision)
+- User tested the Lite set, disliked it (mods vanished in his eyes). FULL mod set restored
+  (142 jars, all rows enabled, overrides cleared). RemixLite moves to future plans: do it as a
+  PROFILE/OPTION properly or optimize the original set — never as a surprise purge. Onboarding
+  wizard does not show for him because accounts/seen_onboarding exist — normal; test via
+  RemixPortable (clean data folder).
+
 ### RemixLite live + batch 2 shipped (2026-12-01)
 - Cluster 26.3 Fabric is on the Lite set (17 jars: sodium/lithium/krypton/c2me/immediatelyfast/
   badoptimizations/modernfix/ferritecore/asynclogger/scalablelux/servercore/dynamic-fps +
@@ -247,6 +255,40 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
   deleted from Desktop per user.
 - Next: hide built-in mods in launcher UI (user ask), batch 2b features (trajectory, hitbox
   customizer, own entity culling, stretched res, time changer, no render, streamer mode).
+
+### Crash diagnosis cards (2026-12-04)
+- `oneclient_core::game::diagnosis` now also recognises broken config, broken resource pack,
+  wrong Java bitness (`jvm.cfg`, `UnsatisfiedLinkError`) and outdated graphics drivers, and
+  reports a mod load failure caused by an `Incompatible` problem as `ModIncompatibility`.
+- `oneclient_events` carries `CrashCauseId` + `cause_detail` on `GameCrash`. The app renders a
+  localized "what happened" card (title/body from `crash_dialog.cause.*`, file/frame detail)
+  with exactly one fix button: verify & repair, more memory, update Java, open mods, open the
+  crash-reports/config folder, or "Disable <mod>" via `ClusterAction::SetArtifactEnabled`.
+  Header title is localized too; the raw English paragraph is suppressed when a cause id is
+  known. `diagnosis.rs` has no `oneclient_app` dependency.
+- Tests: one per new cause + identity/detail coverage (67 diagnosis tests); core suite 404
+  passed, `cargo check -p oneclient_app` OK, `crash_dialog` 18 passed, `translations` 4 passed.
+  The peer onboarding keys are now used by the real wizard pages; `i18n` 3/3 green.
+- `cargo fmt --all -- --check` passes; peer onboarding (`hardware.rs`, `skin.rs`,
+  `stepper.rs`) is still uncommitted work in the same tree.
+
+### First-run wizard (2026-12-04)
+- Flow unchanged legally: Welcome → Location (fresh only) → Terms → Migration (optional) →
+  **Language → Skin → Hardware → Ready**. The numbered rail shows only these four product steps;
+  Bundles and Appearance are optional detours from Ready and never numbered.
+- Language keeps the language list and adds a live launcher mock that updates in place; it reuses
+  the real welcome title/subtitle so the preview matches the next screen.
+- Skin folds offline nickname creation into the wizard: local library list with head thumbs,
+  3D model preview from local PNG bytes, bundled Steve/Alex fallback, and the required
+  "I'll do it later" skip. `apply_library_skin` runs after the new account exists.
+- Hardware calls the existing `presets::plan`/detection, shows GPU/RAM/Hz plus FPS/RAM/render/
+  view-distance facts, and `Apply` writes `options.txt` through the same guarded path as Settings.
+- Ready uses a 3D `PlayerModel` hero (offline account or bundled fallback), general hardware fact,
+  large **Play** button, and optional Mods/Appearance links. Finish routes Home first;
+  `seen_onboarding` is the persisted "already passed" flag.
+- No telemetry or wizard network: empty-UUID profile queries return a placeholder, and the old
+  DynamicArt prefetch + home-art warming were removed from the summary.
+- Verified: `cargo check -p oneclient_app`; onboarding lib tests 18/18; i18n 3/3.
 
 ## Keys, secrets and endpoints
 
