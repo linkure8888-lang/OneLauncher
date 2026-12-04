@@ -27,7 +27,12 @@ final class RemixLang {
             Map.entry("module.crosshair", "Прицел"),
             Map.entry("module.perf", "FPS · Пинг · CPS"),
             Map.entry("module.shield", "Перезарядка щита"),
-            Map.entry("hud.shield", "Щит"));
+            Map.entry("hud.shield", "Щит"),
+            Map.entry("settings.title", "Remix Client — настройки"),
+            Map.entry("settings.hint", "Esc · закрыть · H — HUD-редактор"),
+            Map.entry("settings.section.effects", "Эффекты"),
+            Map.entry("settings.section.crosshair", "Прицел"),
+            Map.entry("settings.section.utils", "Утилиты"));
 
     private static final Map<String, String> EN = Map.ofEntries(
             Map.entry("editor.title", "HUD editor"),
@@ -42,7 +47,12 @@ final class RemixLang {
             Map.entry("module.crosshair", "Crosshair"),
             Map.entry("module.perf", "FPS · Ping · CPS"),
             Map.entry("module.shield", "Shield cooldown"),
-            Map.entry("hud.shield", "Shield"));
+            Map.entry("hud.shield", "Shield"),
+            Map.entry("settings.title", "Remix Client — Settings"),
+            Map.entry("settings.hint", "Esc · close · H — HUD editor"),
+            Map.entry("settings.section.effects", "Effects"),
+            Map.entry("settings.section.crosshair", "Crosshair"),
+            Map.entry("settings.section.utils", "Utils"));
 
     private RemixLang() {
     }

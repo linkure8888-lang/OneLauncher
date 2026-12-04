@@ -202,15 +202,15 @@ public class RemixCompanionClient implements ClientModInitializer {
         return pressed;
     }
 
-    /** Opens the OneConfig GUI, where the Remix Client page lives. */
+    /** Opens our own settings screen; the OneConfig window stays internal. */
     public static void openMenu(Minecraft client) {
         if (client == null) {
             return;
         }
         try {
-            OneConfigUI.INSTANCE.open();
+            client.setScreenAndShow(new RemixSettingsScreen(config));
         } catch (Throwable t) {
-            LOGGER.error("[Remix Companion] Could not open the OneConfig GUI.", t);
+            LOGGER.error("[Remix Companion] Could not open the settings screen.", t);
         }
     }
 

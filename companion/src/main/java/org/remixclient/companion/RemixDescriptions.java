@@ -26,6 +26,37 @@ final class RemixDescriptions {
     /** Field name -> Russian description, mirrors the annotations in {@link RemixConfig}. */
     private static final Map<String, String> RU = new LinkedHashMap<>();
 
+    /** Field name -> English description, mirrors the annotation descriptions. */
+    private static final Map<String, String> EN = new LinkedHashMap<>();
+
+    static {
+        EN.put("opacity", "Background opacity of every HUD panel.");
+        EN.put("hitEffects", "Particles when you hit an entity.");
+        EN.put("jumpCircles", "A particle ring under your feet on every jump.");
+        EN.put("trails", "A soft particle trail behind you while walking.");
+        EN.put("hitParticleCount", "How many particles one hit produces.");
+        EN.put("showCrosshair", "Use the companion crosshair instead of the vanilla one.");
+        EN.put("crosshairDot", "Show the dot in the middle of the crosshair.");
+        EN.put("crosshairOutline", "Dark outline around the crosshair lines.");
+        EN.put("crosshairHitTint", "The crosshair turns red while hitting something.");
+        EN.put("crosshairGap", "Distance between the centre and the lines.");
+        EN.put("crosshairLength", "Length of each crosshair line.");
+        EN.put("crosshairThickness", "Width of each crosshair line.");
+        EN.put("fullBrightness", "Gamma boost, same as the B key.");
+        EN.put("killEffect", "A particle burst when the entity you hit dies.");
+        EN.put("totemBurst", "A golden particle fountain when a totem pops.");
+        EN.put("damageNumbers", "Floating numbers near the crosshair when the target takes damage.");
+        EN.put("lowHpEnabled", "A pulsing red screen border while low on health.");
+        EN.put("lowHpPercent", "The health threshold for the low health warning.");
+        EN.put("toggleSprint", "Keep sprinting while walking forward, without holding the sprint key.");
+    }
+
+    /** English labels for the settings screen titles. */
+    static String label(String field) {
+        String en = EN_LABELS.get(field);
+        return en != null ? en : field;
+    }
+
     static {
         RU.put("showStatus", "Броня, оружие и тотемы в одной панели.");
         RU.put("showArmor", "Надетая броня с прочностью.");
@@ -50,6 +81,34 @@ final class RemixDescriptions {
         RU.put("crosshairLength", "Длина каждой линии прицела.");
         RU.put("crosshairThickness", "Толщина линий прицела.");
         RU.put("fullBrightness", "Усиление гаммы, то же самое на клавишу B.");
+        RU.putAll(Map.ofEntries(
+                Map.entry("killEffect", "Взрыв частиц, когда убитый тобой моб умирает."),
+                Map.entry("totemBurst", "Золотой фонтан частиц при срабатывании тотема."),
+                Map.entry("damageNumbers", "Цифры урона всплывают у прицела."),
+                Map.entry("lowHpEnabled", "Пульсирующая красная рамка при низком здоровье."),
+                Map.entry("lowHpPercent", "Порог здоровья для предупреждения."),
+                Map.entry("toggleSprint", "Спринт без удержания клавиши — просто иди вперёд.")));
+    }
+
+    /** Description of one option in the player's language, for our own settings screen. */
+    static String description(String field) {
+        String ru = RU.get(field);
+        if (ru != null && shouldUseRussianStatic()) {
+            return ru;
+        }
+        String en = EN.get(field);
+        return en != null ? en : field;
+    }
+
+    private static boolean shouldUseRussianStatic() {
+        String pinned = RemixCompanionClient.getConfig().language;
+        if ("ru".equals(pinned)) {
+            return true;
+        }
+        if ("en".equals(pinned)) {
+            return false;
+        }
+        return shouldUseRussian(RemixCompanionClient.getConfig());
     }
 
     /**
@@ -59,6 +118,31 @@ final class RemixDescriptions {
      *
      * @return true when the rewrite has happened (or is not needed), false to retry later
      */
+    /** Field name -> English title, mirrors the annotation titles in {@link RemixConfig}. */
+    private static final Map<String, String> EN_LABELS = new LinkedHashMap<>();
+
+    static {
+        EN_LABELS.put("hitEffects", "Hit particles");
+        EN_LABELS.put("jumpCircles", "Jump circles");
+        EN_LABELS.put("trails", "Player trail");
+        EN_LABELS.put("killEffect", "Kill effect");
+        EN_LABELS.put("totemBurst", "Totem fountain");
+        EN_LABELS.put("damageNumbers", "Damage numbers");
+        EN_LABELS.put("lowHpEnabled", "Low health warning");
+        EN_LABELS.put("lowHpPercent", "Low health threshold");
+        EN_LABELS.put("hitParticleCount", "Hit particles count");
+        EN_LABELS.put("showCrosshair", "Custom crosshair");
+        EN_LABELS.put("crosshairDot", "Centre dot");
+        EN_LABELS.put("crosshairOutline", "Crosshair outline");
+        EN_LABELS.put("crosshairHitTint", "Hit highlight");
+        EN_LABELS.put("crosshairGap", "Crosshair gap");
+        EN_LABELS.put("crosshairLength", "Crosshair length");
+        EN_LABELS.put("crosshairThickness", "Crosshair thickness");
+        EN_LABELS.put("opacity", "Panel opacity");
+        EN_LABELS.put("toggleSprint", "Toggle sprint");
+        EN_LABELS.put("fullBrightness", "Full brightness");
+    }
+
     static boolean apply(RemixConfig config) {
         if (applied) {
             return true;

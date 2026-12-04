@@ -43,5 +43,10 @@
   "key.remix_companion.editor": "HUD editor",
   "remix_companion.module.perf": "FPS · Ping · CPS",
   "remix_companion.module.shield": "Shield cooldown",
-  "remix_companion.hud.shield": "Shield"
+  "remix_companion.hud.shield": "Shield",
+  "remix_companion.settings.title": "Remix Client — Settings",
+  "remix_companion.settings.hint": "Esc · close · H — HUD editor",
+  "remix_companion.settings.section.effects": "Effects",
+  "remix_companion.settings.section.crosshair": "Crosshair",
+  "remix_companion.settings.section.utils": "Utils"
 }

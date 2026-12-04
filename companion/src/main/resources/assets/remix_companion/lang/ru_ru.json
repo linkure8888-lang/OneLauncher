@@ -43,5 +43,10 @@
   "key.remix_companion.editor": "Редактор HUD",
   "remix_companion.module.perf": "FPS · Пинг · CPS",
   "remix_companion.module.shield": "Перезарядка щита",
-  "remix_companion.hud.shield": "Щит"
+  "remix_companion.hud.shield": "Щит",
+  "remix_companion.settings.title": "Remix Client — настройки",
+  "remix_companion.settings.hint": "Esc · закрыть · H — HUD-редактор",
+  "remix_companion.settings.section.effects": "Эффекты",
+  "remix_companion.settings.section.crosshair": "Прицел",
+  "remix_companion.settings.section.utils": "Утилиты"
 }
