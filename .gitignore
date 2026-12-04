@@ -25,3 +25,14 @@ Thumbs.db
 
 # local video project (TikTok ad), not part of the launcher
 /tikkok-ad/
+
+# Design mockups and personal art: local only
+/design/*.png
+/design/*.jpg
+design/mockup-*.html
+
+# Personal / machine-local
+*.lnk
+*-token*.txt
+Backup-codes*.txt
+tools/jarfix/
