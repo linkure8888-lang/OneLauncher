@@ -290,6 +290,17 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
   DynamicArt prefetch + home-art warming were removed from the summary.
 - Verified: `cargo check -p oneclient_app`; onboarding lib tests 18/18; i18n 3/3.
 
+### OneConfig 1.10.4 rebrand (2026-12-05)
+- Shipped OneConfig-26.3-fabric-1.10.4.jar (rebranded from Modrinth v1.10.4) in both clusters,
+  1.9.4 file removed, cluster_artifacts row renamed. CRC 41/41; OneConfig/polyfrost = 0 in all
+  user-visible values (key prefixes oneconfig.* stay, invisible). Recipe saved to
+  tools/oneconfig-rebrand/. LESSON: repack with JDK jar tool, NOT Compress-Archive (backslash
+  entry names break Fabric).
+- Companion settings screen (own design, Right Alt) replaced the OneConfig window entirely;
+  OneConfig UI is no longer reachable for players (commit 86dbb01c).
+- Portable empty mods = by design (bundle catalog retired in 2.12.6); Java 25.0.5 rejected by
+  security floor LIVE in portable logs, launches on 25.0.5.1+2.
+
 ## Keys, secrets and endpoints
 
 - Discord Application ID: `1569698419491217500` (`oneclient_common/src/constants.rs`).
