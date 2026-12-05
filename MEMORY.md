@@ -301,6 +301,15 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
 - Portable empty mods = by design (bundle catalog retired in 2.12.6); Java 25.0.5 rejected by
   security floor LIVE in portable logs, launches on 25.0.5.1+2.
 
+### Full mod set restored AGAIN (2026-12-05, boss decision)
+- Another agent disabled core rows (OneConfig/polycompose/remix-companion) — user saw mods broken.
+  Fixed: all rows enabled, duplicates deduped, BetterF3 returned from quarantine, macos-input-fixes
+  stays quarantined (incompatible with 26.3, macOS-only). jei 31.24.0.132 on disk. 140 jars, 143 rows.
+- Green hw overlay = MSI Afterburner/RivaTuner OSD (not a mod!) — told user to disable in its tray
+  settings. NVIDIA overlay suspicion was wrong.
+- OneConfig panel re-entry found and killed: oneConfigKeybind=RightShift in oneconfig.json — cleared.
+- Blur reported not working by user — config looks ok, verify next session.
+
 ## Keys, secrets and endpoints
 
 - Discord Application ID: `1569698419491217500` (`oneclient_common/src/constants.rs`).
