@@ -24,9 +24,9 @@ use crate::view::{
         },
     },
     onboarding::{
-        OnboardingAccount, OnboardingBundles, OnboardingLanguage, OnboardingLocation,
-        OnboardingMigration, OnboardingPreferences, OnboardingSummary, OnboardingTerms,
-        OnboardingWelcome,
+        OnboardingAccount, OnboardingBundles, OnboardingHardware, OnboardingLanguage,
+        OnboardingLocation, OnboardingMigration, OnboardingPreferences, OnboardingSkin,
+        OnboardingSummary, OnboardingTerms, OnboardingWelcome,
     },
 };
 
@@ -50,6 +50,10 @@ pub enum Route {
             OnboardingMigration {},
             #[route("/onboarding/language")]
             OnboardingLanguage {},
+            #[route("/onboarding/skin")]
+            OnboardingSkin {},
+            #[route("/onboarding/hardware")]
+            OnboardingHardware {},
             #[route("/onboarding/account")]
             OnboardingAccount {},
             #[route("/onboarding/preferences")]
@@ -145,6 +149,8 @@ impl Route {
             Route::OnboardingTerms { .. } => t("oneclient.routes.onboarding_terms"),
             Route::OnboardingMigration { .. } => t("oneclient.routes.onboarding_migration"),
             Route::OnboardingLanguage { .. } => t("oneclient.routes.onboarding_language"),
+            Route::OnboardingSkin { .. } => t("oneclient.routes.onboarding_skin"),
+            Route::OnboardingHardware { .. } => t("oneclient.routes.onboarding_hardware"),
             Route::OnboardingAccount { .. } => t("oneclient.routes.onboarding_account"),
             Route::OnboardingPreferences { .. } => t("oneclient.routes.onboarding_preferences"),
             Route::OnboardingBundles { .. } => t("oneclient.routes.onboarding_bundles"),

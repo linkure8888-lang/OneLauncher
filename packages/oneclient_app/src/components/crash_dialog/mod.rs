@@ -18,9 +18,11 @@ use crate::theme;
 use crate::theme::{colors, rounded, text_size};
 use crate::utils::format_durations;
 
+mod cause;
 mod markup;
 mod mods;
 
+use cause::{CrashCauseCard, diagnosis_height};
 use markup::{SegmentStyle, display_line, host_of, links_in, resolve_placeholders, segments};
 use mods::{mods_card, mods_height};
 
@@ -118,7 +120,10 @@ fn header(crash: &GameCrash) -> impl IntoElement {
         )
         .child(
             label()
-                .text(crash.title.clone())
+                .text(match crash.cause_id {
+                    Some(id) => cause::cause_title(id),
+                    None => crash.title.clone(),
+                })
                 .font_size(text_size(18.))
                 .font_weight(FontWeight::SEMI_BOLD)
                 .width(Size::fill())
@@ -149,6 +154,7 @@ fn subtitle(crash: &GameCrash) -> impl IntoElement {
 
 enum Block<'a> {
     Suspects,
+    Diagnosis,
     Cause(&'a str),
     Mods,
     Fixes,
@@ -159,6 +165,7 @@ impl Block<'_> {
     fn height(&self, crash: &GameCrash) -> f32 {
         match self {
             Self::Suspects => suspects_height(crash),
+            Self::Diagnosis => diagnosis_height(crash),
             Self::Cause(cause) => CARD_PADDING * 2. + wrapped_lines(cause) * CAUSE_LINE_H,
             Self::Mods => mods_height(crash),
             Self::Fixes => fixes_height(crash),
@@ -169,6 +176,15 @@ impl Block<'_> {
     fn element(&self, crash: &GameCrash, confirm: State<Option<String>>) -> Element {
         match self {
             Self::Suspects => suspects_card(crash),
+            Self::Diagnosis => CrashCauseCard {
+                cluster_id: crash.cluster_id,
+                cause_id: crash.cause_id.expect("a diagnosis block has a cause id"),
+                detail: crash.cause_detail.clone(),
+                game_dir: crash.game_dir.clone(),
+                mod_issues: crash.mod_issues.clone(),
+                remedy: crash.remedy,
+            }
+            .into_element(),
             Self::Cause(cause) => cause_card(cause),
             Self::Mods => mods_card(crash),
             Self::Fixes => fixes_section(crash, confirm),
@@ -183,8 +199,13 @@ fn blocks(crash: &GameCrash) -> Vec<Block<'_>> {
     if !crash.suspects.is_empty() {
         blocks.push(Block::Suspects);
     }
+    if crash.cause_id.is_some() {
+        blocks.push(Block::Diagnosis);
+    }
     if crash.mod_issues.is_empty() {
-        if let Some(cause) = &crash.cause {
+        if crash.cause_id.is_none()
+            && let Some(cause) = &crash.cause
+        {
             blocks.push(Block::Cause(cause));
         }
     } else {
@@ -662,8 +683,16 @@ fn actions(crash: &GameCrash, dispatch: crate::Actions) -> impl IntoElement {
         .child(copy_report_button(report, dispatch.clone()))
         .child(logs_button(cluster_id, dispatch.clone()));
 
-    if let Some(remedy) = crash.remedy {
-        row = row.child(remedy_button(remedy, cluster_id, dispatch.clone()));
+    // A recognised cause carries its own fix button inside the cause card.
+    if crash.cause_id.is_none()
+        && let Some(remedy) = crash.remedy
+    {
+        row = row.child(remedy_button(
+            remedy,
+            cluster_id,
+            crash.game_dir.clone(),
+            dispatch.clone(),
+        ));
     }
 
     row.child(
@@ -761,8 +790,9 @@ fn logs_button(cluster_id: i64, dispatch: crate::Actions) -> impl IntoElement {
 fn remedy_button(
     remedy: CrashRemedy,
     cluster_id: i64,
+    game_dir: Option<String>,
     dispatch: crate::Actions,
-) -> impl IntoElement {
+) -> Button {
     Button::new()
         .secondary()
         .on_press(move |_| {
@@ -774,6 +804,35 @@ fn remedy_button(
                 CrashRemedy::RaiseMemory => Route::ClusterSettings { cluster_id },
                 CrashRemedy::OpenJavaSettings => Route::SettingsJava {},
                 CrashRemedy::OpenMods => Route::ClusterMods { cluster_id },
+                CrashRemedy::OpenCrashReports | CrashRemedy::OpenConfigFolder => {
+                    dispatch.dismiss_game_crash(cluster_id);
+                    let folder = if matches!(remedy, CrashRemedy::OpenCrashReports) {
+                        "crash-reports"
+                    } else {
+                        "config"
+                    };
+
+                    if let Some(dir) = game_dir.as_deref() {
+                        let base = std::path::Path::new(dir);
+                        let folder = base.join(folder);
+                        // The game only creates crash-reports after its first crash.
+                        let path = if folder.is_dir() {
+                            folder
+                        } else {
+                            base.to_path_buf()
+                        };
+                        crate::platform::open_path(&path.to_string_lossy());
+                    } else {
+                        let fallback = if matches!(remedy, CrashRemedy::OpenCrashReports) {
+                            Route::ClusterLogs { cluster_id }
+                        } else {
+                            Route::ClusterSettings { cluster_id }
+                        };
+                        let _ = RouterContext::get().push(fallback);
+                    }
+
+                    return;
+                }
             };
 
             dispatch.dismiss_game_crash(cluster_id);
@@ -784,10 +843,21 @@ fn remedy_button(
                 CrashRemedy::VerifyFiles => IconType::FolderCheck,
                 CrashRemedy::RaiseMemory | CrashRemedy::OpenJavaSettings => IconType::Settings01,
                 CrashRemedy::OpenMods => IconType::DotsGrid,
+                CrashRemedy::OpenCrashReports => IconType::File02,
+                CrashRemedy::OpenConfigFolder => IconType::Folder,
             })
             .size(14.),
         )
-        .text(remedy.label())
+        .text(match remedy {
+            CrashRemedy::VerifyFiles => t("oneclient.components.crash_dialog.remedy.verify"),
+            CrashRemedy::RaiseMemory => t("oneclient.components.crash_dialog.remedy.memory"),
+            CrashRemedy::OpenJavaSettings => t("oneclient.components.crash_dialog.remedy.java"),
+            CrashRemedy::OpenMods => t("oneclient.components.crash_dialog.remedy.mods"),
+            CrashRemedy::OpenCrashReports => {
+                t("oneclient.components.crash_dialog.remedy.crash_reports")
+            }
+            CrashRemedy::OpenConfigFolder => t("oneclient.components.crash_dialog.remedy.config"),
+        })
 }
 
 #[cfg(test)]
@@ -802,6 +872,8 @@ mod tests {
             exit: "exit code: 1".to_string(),
             played_secs: 252,
             cause: None,
+            cause_id: None,
+            cause_detail: None,
             suspects: Vec::new(),
             remedy: None,
             fixes: Vec::new(),
@@ -842,6 +914,20 @@ mod tests {
         let report = crash_report_text(&crash);
         assert!(!report.contains("Player Name"));
         assert!(!report.contains(".minecraft"));
+    }
+
+    #[test]
+    fn a_known_cause_replaces_the_raw_english_paragraph() {
+        let mut crash = crash();
+        crash.cause = Some("The game asked for more memory.".to_string());
+        crash.cause_id = Some(oneclient_events::CrashCauseId::OutOfMemory);
+        crash.remedy = Some(CrashRemedy::RaiseMemory);
+
+        let shown = blocks(&crash);
+
+        assert!(shown.iter().any(|block| matches!(block, Block::Diagnosis)));
+        assert!(!shown.iter().any(|block| matches!(block, Block::Cause(_))));
+        assert!(diagnosis_height(&crash) > 0.);
     }
 
     #[test]

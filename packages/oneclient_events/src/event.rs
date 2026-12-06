@@ -110,24 +110,36 @@ pub enum GameEvent {
     Crashed(Box<GameCrash>),
 }
 
+/// Stable identity of a recognised crash cause.
+///
+/// The interface keys its translations and its fix buttons off this, so the
+/// explanation reads in the launcher's language instead of the English text
+/// the diagnosis carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrashCauseId {
+    CorruptArchive,
+    BrokenConfig,
+    BrokenResourcePack,
+    OutOfMemory,
+    UnsupportedJava,
+    WrongJavaBitness,
+    ModLoadFailure,
+    ModIncompatibility,
+    ModLinkage,
+    GraphicsDriver,
+    OutdatedGraphicsDriver,
+    NativeCrash,
+    ShutdownTimeout,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CrashRemedy {
     VerifyFiles,
     RaiseMemory,
     OpenJavaSettings,
     OpenMods,
-}
-
-impl CrashRemedy {
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::VerifyFiles => "Verify & repair",
-            Self::RaiseMemory => "Memory settings",
-            Self::OpenJavaSettings => "Java settings",
-            Self::OpenMods => "Open mods",
-        }
-    }
+    OpenCrashReports,
+    OpenConfigFolder,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -214,6 +226,10 @@ pub struct GameCrash {
     pub fixes: Vec<CrashFix>,
     pub excerpt: Vec<String>,
     pub game_dir: Option<String>,
+    /// Stable cause identity; the interface translates it for the user.
+    pub cause_id: Option<CrashCauseId>,
+    /// Dynamic part of the cause: a damaged file, a failing library or mod.
+    pub cause_detail: Option<String>,
     pub mod_issues: Vec<CrashModIssue>,
 }
 

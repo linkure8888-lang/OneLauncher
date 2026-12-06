@@ -1,10 +1,13 @@
 mod account;
 mod bundles;
+mod hardware;
 mod language;
 mod location;
 mod migration;
 mod preferences;
 mod selection;
+mod skin;
+mod stepper;
 mod summary;
 mod terms;
 #[cfg(test)]
@@ -17,11 +20,14 @@ pub(crate) use selection::{
 
 pub use account::OnboardingAccount;
 pub use bundles::OnboardingBundles;
+pub use hardware::OnboardingHardware;
 pub use language::OnboardingLanguage;
 pub use location::OnboardingLocation;
 pub use migration::OnboardingMigration;
 pub(crate) use migration::matching_new_cluster_id;
 pub use preferences::OnboardingPreferences;
+pub use skin::OnboardingSkin;
+pub(crate) use stepper::onboarding_stepper;
 pub use summary::OnboardingSummary;
 pub use terms::OnboardingTerms;
 pub use welcome::OnboardingWelcome;
@@ -39,11 +45,23 @@ use crate::i18n::t;
 use crate::theme::{colors, rounded, text_size};
 use crate::ui::{border_all_color, entrance_motion_layer};
 
-pub fn onboarding_total(has_migration: bool, picks_location: bool) -> usize {
-    7 + usize::from(has_migration) + usize::from(picks_location)
+/// The rail counts the product steps only. Folder, terms and migration are
+/// setup gates before the wizard and are not numbered on it.
+pub const WIZARD_STEPS: usize = 4;
+
+pub fn wizard_step(route: &Route) -> Option<usize> {
+    match route {
+        Route::OnboardingLanguage {} => Some(0),
+        Route::OnboardingSkin {} => Some(1),
+        Route::OnboardingHardware {} => Some(2),
+        Route::OnboardingSummary {} => Some(3),
+        _ => None,
+    }
 }
 
-pub fn onboarding_step_index(route: &Route, has_migration: bool, picks_location: bool) -> usize {
+/// Position in the whole first-run run, gates included. Used only for the slide
+/// direction so moving from language to skin still animates forwards.
+fn flow_position(route: &Route, has_migration: bool, picks_location: bool) -> usize {
     let location = usize::from(picks_location);
     let shift = location + usize::from(has_migration);
 
@@ -53,10 +71,12 @@ pub fn onboarding_step_index(route: &Route, has_migration: bool, picks_location:
         Route::OnboardingTerms {} => 1 + location,
         Route::OnboardingMigration {} => 2 + location,
         Route::OnboardingLanguage {} => 2 + shift,
+        Route::OnboardingSkin {} => 3 + shift,
+        Route::OnboardingHardware {} => 4 + shift,
+        Route::OnboardingSummary {} => 5 + shift,
+        // Optional detours from the final screen return to it.
+        Route::OnboardingBundles {} | Route::OnboardingPreferences {} => 5 + shift,
         Route::OnboardingAccount {} => 3 + shift,
-        Route::OnboardingBundles {} => 4 + shift,
-        Route::OnboardingPreferences {} => 5 + shift,
-        Route::OnboardingSummary {} => 6 + shift,
         _ => 0,
     }
 }
@@ -69,7 +89,7 @@ pub(crate) fn onboarding_slide(content: impl IntoElement) -> impl IntoElement {
     let route = use_route::<Route>();
     let migration_query = use_migration();
     let selection = use_onboarding_selection();
-    let step = onboarding_step_index(
+    let step = flow_position(
         &route,
         has_migration_data(&migration_query),
         *selection.picks_location.read(),
@@ -199,6 +219,56 @@ pub(crate) fn onboarding_nav_action(
             Button::new()
                 .primary()
                 .width(Size::px(140.))
+                .enabled(next_enabled)
+                .on_press(move |_| on_next(()))
+                .text(next_label.to_string())
+                .child(Icon::new(IconType::ArrowRight).size(16.)),
+        )
+        .into_element()
+}
+
+/// Wizard footer with an explicit way past the step. The skip action is not a
+/// no-op: it commits whatever the step already saved and moves on.
+pub(crate) fn wizard_nav(
+    back: Option<Route>,
+    skip_label: Option<&str>,
+    on_skip: impl FnMut(()) + 'static,
+    next_label: &str,
+    next_enabled: bool,
+    on_next: impl FnMut(()) + 'static,
+) -> impl IntoElement {
+    let mut on_skip = on_skip;
+    let mut on_next = on_next;
+
+    rect()
+        .horizontal()
+        .width(Size::fill())
+        .main_align(Alignment::End)
+        .cross_align(Alignment::Center)
+        .spacing(12.)
+        .padding(Gaps::new(0., 40., 32., 40.))
+        .maybe_child(back.map(|route| {
+            Button::new()
+                .secondary()
+                .width(Size::px(128.))
+                .on_press(move |_| {
+                    let _ = RouterContext::get().replace(route.clone());
+                })
+                .text(t("oneclient.common.back"))
+                .into_element()
+        }))
+        .child(rect().width(Size::flex(1.0)))
+        .maybe_child(skip_label.map(|label| {
+            Button::new()
+                .ghost()
+                .on_press(move |_| on_skip(()))
+                .text(label.to_string())
+                .into_element()
+        }))
+        .child(
+            Button::new()
+                .primary()
+                .width(Size::px(150.))
                 .enabled(next_enabled)
                 .on_press(move |_| on_next(()))
                 .text(next_label.to_string())
@@ -348,9 +418,8 @@ mod tests {
 
         routes.extend([
             Route::OnboardingLanguage {},
-            Route::OnboardingAccount {},
-            Route::OnboardingBundles {},
-            Route::OnboardingPreferences {},
+            Route::OnboardingSkin {},
+            Route::OnboardingHardware {},
             Route::OnboardingSummary {},
         ]);
 
@@ -358,28 +427,42 @@ mod tests {
     }
 
     #[test]
-    fn every_run_numbers_its_steps_one_after_another() {
+    fn every_run_numbers_its_wizard_steps_one_after_another() {
         for has_migration in [false, true] {
             for picks_location in [false, true] {
                 let routes = flow(has_migration, picks_location);
-                let total = onboarding_total(has_migration, picks_location);
+                let wizard = &routes[routes.len() - WIZARD_STEPS..];
+                assert_eq!(wizard.len(), WIZARD_STEPS);
 
-                assert_eq!(
-                    routes.len(),
-                    total,
-                    "the bar is drawn out of {total} but the run has {} steps \
-                     (migration: {has_migration}, folder: {picks_location})",
-                    routes.len()
-                );
-
-                for (position, route) in routes.iter().enumerate() {
+                for (position, route) in wizard.iter().enumerate() {
                     assert_eq!(
-                        onboarding_step_index(route, has_migration, picks_location),
-                        position,
-                        "{route:?} is numbered off its place in the run \
-                         (migration: {has_migration}, folder: {picks_location})"
+                        wizard_step(route),
+                        Some(position),
+                        "{route:?} is numbered off its place in the wizard"
                     );
                 }
+
+                for gate in &routes[..routes.len() - WIZARD_STEPS] {
+                    assert_eq!(wizard_step(gate), None, "{gate:?} is not a wizard step");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn full_run_positions_never_go_backwards() {
+        for has_migration in [false, true] {
+            for picks_location in [false, true] {
+                let routes = flow(has_migration, picks_location);
+                let positions: Vec<usize> = routes
+                    .iter()
+                    .map(|route| flow_position(route, has_migration, picks_location))
+                    .collect();
+
+                assert!(
+                    positions.windows(2).all(|pair| pair[0] < pair[1]),
+                    "run positions are not ordered: {positions:?}"
+                );
             }
         }
     }

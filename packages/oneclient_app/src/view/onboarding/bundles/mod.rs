@@ -343,8 +343,8 @@ impl Component for OnboardingBundles {
                     ),
             ))
             .child(onboarding_nav(
-                Some(Route::OnboardingAccount {}),
-                Route::OnboardingPreferences {},
+                Some(Route::OnboardingSummary {}),
+                Route::OnboardingSummary {},
                 bundles_loaded,
             ))
     }

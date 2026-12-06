@@ -3,11 +3,11 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use oneclient_events::{CrashModIssue, CrashRemedy};
+use oneclient_events::{CrashCauseId, CrashModIssue, CrashRemedy};
 
 use super::mod_problems::{
-    MAX_PROBLEMS, ModProblem, is_mod_load_line, problem_issues, problems_body, problems_in,
-    problems_title, without_rejected_builds,
+    MAX_PROBLEMS, ModProblem, ModProblemKind, is_mod_load_line, problem_issues, problems_body,
+    problems_in, problems_title, without_rejected_builds,
 };
 
 const DOCUMENT_BUDGET: usize = 96 * 1024;
@@ -23,11 +23,23 @@ pub enum CrashDiagnosis {
     },
     OutOfMemory,
     UnsupportedJava,
+    /// The runtime's bitness does not match the native libraries it loads
+    WrongJavaBitness,
+    /// A config file was rejected by the game or by a mod
+    BrokenConfig {
+        file: Option<String>,
+    },
+    /// A resource pack could not be read
+    BrokenResourcePack {
+        file: Option<String>,
+    },
     ModLoadFailure {
         problems: Vec<ModProblem>,
     },
     ModLinkage,
     GraphicsDriver,
+    /// The graphics driver does not support what this version of the game needs
+    OutdatedGraphicsDriver,
     NativeCrash {
         frame: Option<String>,
     },
@@ -43,9 +55,13 @@ impl CrashDiagnosis {
             Self::CorruptArchive { .. } => "A damaged file crashed the game".to_string(),
             Self::OutOfMemory => "Minecraft ran out of memory".to_string(),
             Self::UnsupportedJava => "This Java version cannot run the game".to_string(),
+            Self::WrongJavaBitness => "This Java has the wrong bitness".to_string(),
+            Self::BrokenConfig { .. } => "A config file crashed the game".to_string(),
+            Self::BrokenResourcePack { .. } => "A resource pack crashed the game".to_string(),
             Self::ModLoadFailure { problems } => problems_title(problems),
             Self::ModLinkage => "A mod does not fit this version of Minecraft".to_string(),
             Self::GraphicsDriver => "The game could not start graphics".to_string(),
+            Self::OutdatedGraphicsDriver => "The graphics driver is out of date".to_string(),
             Self::NativeCrash { frame: Some(frame) } => format!("{frame} crashed the game"),
             Self::NativeCrash { frame: None } => "The game crashed outside Java".to_string(),
             Self::ShutdownTimeout => "The game took too long to close".to_string(),
@@ -71,6 +87,27 @@ impl CrashDiagnosis {
                  the one it launched with. Switching this cluster to the Java version it \
                  expects will fix it."
                 .to_string(),
+            Self::WrongJavaBitness => "The game needs 64-bit Java, but the selected runtime \
+                 is 32-bit (or the other way around). Installing a 64-bit runtime and \
+                 selecting it for this cluster will fix it."
+                .to_string(),
+            Self::BrokenConfig { file: Some(file) } => format!(
+                "The game could not parse {file}. Deleting or renaming it lets the game \
+                 recreate it with default values; open the config folder to find it."
+            ),
+            Self::BrokenConfig { file: None } => "A mod or the game could not parse one of \
+                 its config files. Open the config folder and delete or rename the file \
+                 named in the log; the game recreates it with default values."
+                .to_string(),
+            Self::BrokenResourcePack { file: Some(file) } => format!(
+                "The game could not read {file} - the pack is damaged or was built for \
+                 another Minecraft version. Disable the pack or verify the files to \
+                 replace it."
+            ),
+            Self::BrokenResourcePack { file: None } => "The game could not read one of the \
+                 resource packs. The pack is damaged or was built for another Minecraft \
+                 version; disable it or verify the files to replace it."
+                .to_string(),
             Self::ModLoadFailure { problems } if !problems.is_empty() => problems_body(problems),
             Self::ModLoadFailure { .. } => "The mod loader refused to start. Usually one of your \
                  mods was built for a different Minecraft version, or it needs another mod that \
@@ -83,6 +120,10 @@ impl CrashDiagnosis {
             Self::GraphicsDriver => "The game could not create a graphics context. This is \
                  almost always an out-of-date or missing graphics driver rather than \
                  anything in the launcher."
+                .to_string(),
+            Self::OutdatedGraphicsDriver => "The installed graphics driver does not support \
+                 what this version of Minecraft needs. Updating the driver from the GPU \
+                 maker's site will fix it."
                 .to_string(),
             Self::NativeCrash { frame: Some(frame) } => format!(
                 "The game died inside {frame}, not in Minecraft or a mod, so nothing \
@@ -105,14 +146,57 @@ impl CrashDiagnosis {
     #[must_use]
     pub fn remedy(&self) -> Option<CrashRemedy> {
         match self {
-            Self::CorruptArchive { .. } => Some(CrashRemedy::VerifyFiles),
+            Self::CorruptArchive { .. } | Self::BrokenResourcePack { .. } => {
+                Some(CrashRemedy::VerifyFiles)
+            }
+            Self::BrokenConfig { .. } => Some(CrashRemedy::OpenConfigFolder),
             Self::OutOfMemory => Some(CrashRemedy::RaiseMemory),
-            Self::UnsupportedJava => Some(CrashRemedy::OpenJavaSettings),
+            Self::UnsupportedJava | Self::WrongJavaBitness => Some(CrashRemedy::OpenJavaSettings),
             Self::ModLoadFailure { .. } | Self::ModLinkage | Self::NativeCrash { .. } => {
                 Some(CrashRemedy::OpenMods)
             }
-            // Verifying re-downloads the game and fixes nothing here
-            Self::GraphicsDriver | Self::ShutdownTimeout => None,
+            // Verifying re-downloads the game and fixes nothing here; the report
+            // names the driver the crash came from
+            Self::GraphicsDriver | Self::OutdatedGraphicsDriver | Self::ShutdownTimeout => {
+                Some(CrashRemedy::OpenCrashReports)
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn id(&self) -> CrashCauseId {
+        match self {
+            Self::CorruptArchive { .. } => CrashCauseId::CorruptArchive,
+            Self::BrokenConfig { .. } => CrashCauseId::BrokenConfig,
+            Self::BrokenResourcePack { .. } => CrashCauseId::BrokenResourcePack,
+            Self::OutOfMemory => CrashCauseId::OutOfMemory,
+            Self::UnsupportedJava => CrashCauseId::UnsupportedJava,
+            Self::WrongJavaBitness => CrashCauseId::WrongJavaBitness,
+            Self::ModLoadFailure { problems }
+                if problems
+                    .iter()
+                    .any(|problem| problem.kind == ModProblemKind::Incompatible) =>
+            {
+                CrashCauseId::ModIncompatibility
+            }
+            Self::ModLoadFailure { .. } => CrashCauseId::ModLoadFailure,
+            Self::ModLinkage => CrashCauseId::ModLinkage,
+            Self::GraphicsDriver => CrashCauseId::GraphicsDriver,
+            Self::OutdatedGraphicsDriver => CrashCauseId::OutdatedGraphicsDriver,
+            Self::NativeCrash { .. } => CrashCauseId::NativeCrash,
+            Self::ShutdownTimeout => CrashCauseId::ShutdownTimeout,
+        }
+    }
+
+    /// Dynamic part of the cause the interface prints under the explanation
+    #[must_use]
+    pub fn detail(&self) -> Option<String> {
+        match self {
+            Self::CorruptArchive { file }
+            | Self::BrokenConfig { file }
+            | Self::BrokenResourcePack { file } => file.clone(),
+            Self::NativeCrash { frame } => frame.clone(),
+            _ => None,
         }
     }
 
@@ -183,11 +267,90 @@ const GRAPHICS_MARKERS: [&str; 3] = [
     "GLFW error 65542",
 ];
 
+const OUTDATED_GRAPHICS_MARKERS: [&str; 8] = [
+    "The driver does not appear to support OpenGL",
+    "OpenGL 3.2 is not supported",
+    "requires OpenGL 3.2",
+    "graphics driver is out of date",
+    "graphics driver is outdated",
+    "Please update your graphics driver",
+    "GLFW error 65543",
+    "GLXBadFBConfig",
+];
+
+const JAVA_BITNESS_MARKERS: [&str; 5] = [
+    "does not support a 32-bit JVM",
+    "does not support a 64-bit JVM",
+    "Can't load IA 32-bit .dll on a AMD 64-bit platform",
+    "Can't load AMD 64-bit .dll on a IA 32-bit platform",
+    "wrong bitness",
+];
+
+const BROKEN_CONFIG_MARKERS: [&str; 9] = [
+    "com.google.gson.JsonSyntaxException",
+    "com.google.gson.stream.MalformedJsonException",
+    "com.google.gson.JsonParseException",
+    "com.electronwill.nightconfig.core.io.ParsingException",
+    "Failed to load config",
+    "Could not load config",
+    "Failed to parse config",
+    "Invalid config file",
+    "Config file is corrupted",
+];
+
+const RESOURCE_PACK_ERROR_MARKERS: [&str; 8] = [
+    "Failed to load resource pack",
+    "Could not load resource pack",
+    "Unable to parse resource pack",
+    "Failed to read resource pack",
+    "Failed to reload resource packs",
+    "Invalid resource pack",
+    "resource pack could not be loaded",
+    "resource pack failed to load",
+];
+
+const ZIP_ERROR_MARKERS: [&str; 3] = [
+    "java.util.zip.ZipException",
+    "java.util.zip.ZipError",
+    "zip END header not found",
+];
+
 #[must_use]
 pub fn diagnose(line: &str) -> Option<CrashDiagnosis> {
     let hit = |markers: &[&str]| markers.iter().any(|marker| line.contains(marker));
 
+    if hit(&RESOURCE_PACK_ERROR_MARKERS) || (is_resource_pack_line(line) && hit(&ZIP_ERROR_MARKERS))
+    {
+        return Some(CrashDiagnosis::BrokenResourcePack {
+            file: resource_pack_in(line),
+        });
+    }
+
+    if hit(&BROKEN_CONFIG_MARKERS) {
+        if is_resource_pack_line(line) {
+            return Some(CrashDiagnosis::BrokenResourcePack {
+                file: resource_pack_in(line),
+            });
+        }
+
+        return Some(CrashDiagnosis::BrokenConfig {
+            file: config_in(line),
+        });
+    }
+
     if hit(&CORRUPT_ARCHIVE_MARKERS) {
+        if is_resource_pack_line(line) {
+            return Some(CrashDiagnosis::BrokenResourcePack {
+                file: resource_pack_in(line),
+            });
+        }
+
+        if names_config(line) {
+            return Some(CrashDiagnosis::BrokenConfig {
+                file: config_in(line),
+            });
+        }
+
         return Some(CrashDiagnosis::CorruptArchive { file: jar_in(line) });
     }
 
@@ -199,6 +362,10 @@ pub fn diagnose(line: &str) -> Option<CrashDiagnosis> {
 
     if hit(&OUT_OF_MEMORY_MARKERS) {
         return Some(CrashDiagnosis::OutOfMemory);
+    }
+
+    if hit(&JAVA_BITNESS_MARKERS) || is_jvm_cfg_error(line) {
+        return Some(CrashDiagnosis::WrongJavaBitness);
     }
 
     if hit(&UNSUPPORTED_JAVA_MARKERS) {
@@ -215,6 +382,10 @@ pub fn diagnose(line: &str) -> Option<CrashDiagnosis> {
         return Some(CrashDiagnosis::ModLinkage);
     }
 
+    if hit(&OUTDATED_GRAPHICS_MARKERS) {
+        return Some(CrashDiagnosis::OutdatedGraphicsDriver);
+    }
+
     if hit(&GRAPHICS_MARKERS) {
         return Some(CrashDiagnosis::GraphicsDriver);
     }
@@ -224,6 +395,103 @@ pub fn diagnose(line: &str) -> Option<CrashDiagnosis> {
     }
 
     None
+}
+
+fn is_jvm_cfg_error(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+
+    lower.contains("jvm.cfg")
+        && [
+            "could not open",
+            "cannot open",
+            "does not exist",
+            "no such file",
+        ]
+        .iter()
+        .any(|marker| lower.contains(marker))
+}
+
+fn is_resource_pack_line(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+
+    lower.contains("resourcepack") || lower.contains("resource pack")
+}
+
+fn names_config(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+
+    lower.contains("config/")
+        || lower.contains("config\\")
+        || lower.contains("/config")
+        || lower.contains(".toml")
+        || lower.contains("options.txt")
+}
+
+fn resource_pack_in(line: &str) -> Option<String> {
+    if let Some(file) = file_named_in(line, &[".zip"]) {
+        return Some(file);
+    }
+
+    let lower = line.to_ascii_lowercase();
+    for marker in [
+        "resourcepacks/",
+        "resourcepacks\\",
+        "resource_packs/",
+        "resource_packs\\",
+        "file/resourcepacks/",
+    ] {
+        let Some(start) = lower.find(marker) else {
+            continue;
+        };
+
+        let rest = &line[start + marker.len()..];
+        let name: String = rest
+            .chars()
+            .take_while(|c| !c.is_whitespace() && !matches!(c, '"' | '\'' | ')' | ']' | '>'))
+            .collect();
+        let name = name.trim_end_matches(['.', ',', ':', '/', '\\']);
+
+        if !name.is_empty() {
+            return Some(name.rsplit(['/', '\\']).next().unwrap_or(name).to_string());
+        }
+    }
+
+    None
+}
+
+fn config_in(line: &str) -> Option<String> {
+    file_named_in(line, &[".json", ".toml", ".cfg", ".conf", ".properties"]).or_else(|| {
+        line.contains("options.txt")
+            .then(|| "options.txt".to_string())
+    })
+}
+
+fn file_named_in(line: &str, extensions: &[&str]) -> Option<String> {
+    let separators = |c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '"' | '\'' | '(' | ')' | '[' | ']' | '<' | '>' | ',' | ';' | ':'
+            )
+    };
+
+    line.split(separators).find_map(|token| {
+        let token = token.trim_end_matches(['.', ',', ':']);
+        let lower = token.to_ascii_lowercase();
+
+        extensions
+            .iter()
+            .any(|extension| lower.ends_with(extension))
+            .then(|| {
+                token
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .unwrap_or(token)
+                    .trim_end_matches(['.', ',', ':'])
+                    .to_string()
+            })
+            .filter(|name| !name.is_empty())
+    })
 }
 
 #[must_use]
@@ -873,9 +1141,177 @@ mod tests {
     }
 
     #[test]
-    fn a_slow_shutdown_offers_no_repair() {
-        assert_eq!(CrashDiagnosis::ShutdownTimeout.remedy(), None);
+    fn a_slow_shutdown_opens_the_report_and_never_repairs_files() {
+        assert_eq!(
+            CrashDiagnosis::ShutdownTimeout.remedy(),
+            Some(CrashRemedy::OpenCrashReports)
+        );
         assert!(!CrashDiagnosis::ShutdownTimeout.is_fatal());
+    }
+
+    #[test]
+    fn every_recognised_cause_has_an_identity_and_a_fix() {
+        let causes = [
+            CrashDiagnosis::CorruptArchive { file: None },
+            CrashDiagnosis::BrokenConfig { file: None },
+            CrashDiagnosis::BrokenResourcePack { file: None },
+            CrashDiagnosis::OutOfMemory,
+            CrashDiagnosis::UnsupportedJava,
+            CrashDiagnosis::WrongJavaBitness,
+            CrashDiagnosis::ModLoadFailure {
+                problems: Vec::new(),
+            },
+            CrashDiagnosis::ModLinkage,
+            CrashDiagnosis::GraphicsDriver,
+            CrashDiagnosis::OutdatedGraphicsDriver,
+            CrashDiagnosis::NativeCrash { frame: None },
+            CrashDiagnosis::ShutdownTimeout,
+        ];
+
+        for cause in causes {
+            assert!(cause.remedy().is_some(), "{cause:?} has no fix button");
+            let _ = cause.id();
+        }
+    }
+
+    #[test]
+    fn a_java_bitness_mismatch_is_recognised() {
+        for line in [
+            "Error: This Java instance does not support a 32-bit JVM.",
+            "java.lang.UnsatisfiedLinkError: C:\\Users\\player\\natives\\lwjgl.dll: \
+             Can't load IA 32-bit .dll on a AMD 64-bit platform",
+            "Error: could not open \
+             `C:\\Program Files\\Java\\jre1.8.0_51\\lib\\amd64\\jvm.cfg'",
+        ] {
+            assert_eq!(
+                diagnose(line),
+                Some(CrashDiagnosis::WrongJavaBitness),
+                "{line}"
+            );
+        }
+
+        assert_eq!(
+            CrashDiagnosis::WrongJavaBitness.id(),
+            CrashCauseId::WrongJavaBitness
+        );
+        assert_eq!(
+            CrashDiagnosis::WrongJavaBitness.remedy(),
+            Some(CrashRemedy::OpenJavaSettings)
+        );
+    }
+
+    #[test]
+    fn a_broken_config_is_recognised() {
+        assert_eq!(
+            diagnose("com.google.gson.JsonSyntaxException: Expected value at line 1 column 1"),
+            Some(CrashDiagnosis::BrokenConfig { file: None })
+        );
+        assert_eq!(
+            diagnose("Failed to load config: config/examplemod.toml"),
+            Some(CrashDiagnosis::BrokenConfig {
+                file: Some("examplemod.toml".to_string()),
+            })
+        );
+        assert_eq!(
+            diagnose("Failed to parse config: options.txt"),
+            Some(CrashDiagnosis::BrokenConfig {
+                file: Some("options.txt".to_string()),
+            })
+        );
+        assert_eq!(
+            CrashDiagnosis::BrokenConfig { file: None }.id(),
+            CrashCauseId::BrokenConfig
+        );
+        assert_eq!(
+            CrashDiagnosis::BrokenConfig { file: None }.remedy(),
+            Some(CrashRemedy::OpenConfigFolder)
+        );
+    }
+
+    #[test]
+    fn a_broken_resource_pack_is_recognised() {
+        assert_eq!(
+            diagnose("Failed to load resource pack file/resourcepacks/FancyPack.zip"),
+            Some(CrashDiagnosis::BrokenResourcePack {
+                file: Some("FancyPack.zip".to_string()),
+            })
+        );
+        assert_eq!(
+            diagnose(
+                "java.util.zip.ZipException: zip END header not found: \
+                 resourcepacks/Broken.zip"
+            ),
+            Some(CrashDiagnosis::BrokenResourcePack {
+                file: Some("Broken.zip".to_string()),
+            })
+        );
+        assert_eq!(
+            CrashDiagnosis::BrokenResourcePack { file: None }.id(),
+            CrashCauseId::BrokenResourcePack
+        );
+    }
+
+    #[test]
+    fn an_outdated_graphics_driver_is_recognised() {
+        for line in [
+            "org.lwjgl.opengl.GLException: The driver does not appear to support OpenGL",
+            "Error: OpenGL 3.2 is not supported on your system. Please update your graphics driver.",
+        ] {
+            assert_eq!(
+                diagnose(line),
+                Some(CrashDiagnosis::OutdatedGraphicsDriver),
+                "{line}"
+            );
+        }
+
+        assert_eq!(
+            CrashDiagnosis::OutdatedGraphicsDriver.id(),
+            CrashCauseId::OutdatedGraphicsDriver
+        );
+        assert_eq!(
+            CrashDiagnosis::OutdatedGraphicsDriver.remedy(),
+            Some(CrashRemedy::OpenCrashReports)
+        );
+    }
+
+    #[test]
+    fn an_incompatible_pair_is_its_own_cause() {
+        let watch = CrashWatch::new();
+        watch.observe("[main/ERROR]: Incompatible mods found!");
+        watch.observe(
+            " - 'Sodium' (sodium) 0.6.0 is incompatible with any version of 'OptiFabric' \
+             (optifabric), but a matching version is present: 1.14.3!",
+        );
+
+        let crash = watch.take().expect("a mod load failure");
+        assert_eq!(crash.id(), CrashCauseId::ModIncompatibility);
+        assert_eq!(crash.title(), "Sodium is incompatible with OptiFabric");
+    }
+
+    #[test]
+    fn a_missing_dependency_is_a_load_failure_not_an_incompatibility() {
+        let diagnosis = diagnose(IRIS_NEEDS_SODIUM).expect("a mod load failure");
+
+        assert_eq!(diagnosis.id(), CrashCauseId::ModLoadFailure);
+    }
+
+    #[test]
+    fn a_cause_names_the_file_or_library_it_blames() {
+        assert_eq!(
+            CrashDiagnosis::CorruptArchive {
+                file: Some("bad.jar".to_string()),
+            }
+            .detail(),
+            Some("bad.jar".to_string())
+        );
+        assert_eq!(
+            CrashDiagnosis::NativeCrash {
+                frame: Some("atio6axx.dll".to_string()),
+            }
+            .detail(),
+            Some("atio6axx.dll".to_string())
+        );
+        assert_eq!(CrashDiagnosis::OutOfMemory.detail(), None);
     }
 
     #[test]

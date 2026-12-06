@@ -1,6 +1,7 @@
 use freya::prelude::*;
+use freya::router::RouterContext;
 
-use crate::components::{IconType, ScrollArea};
+use crate::components::{Button, Icon, IconType, ScrollArea};
 use crate::hooks::{
     Actions, has_migration_data, use_dispatch, use_migration, use_onboarding_selection,
     use_settings_snapshot,
@@ -10,11 +11,9 @@ use crate::routes::Route;
 use crate::theme::{colors, rounded, text_size};
 use crate::translations;
 use crate::ui::border_all_color;
-use crate::view::onboarding::{
-    onboarding_illustration, onboarding_nav, onboarding_page, step_heading,
-};
+use crate::view::onboarding::{onboarding_page, step_heading, wizard_nav};
 
-const LIST_MAX_H: f32 = 360.;
+const LIST_MAX_H: f32 = 300.;
 
 #[derive(PartialEq)]
 pub struct OnboardingLanguage;
@@ -44,15 +43,15 @@ impl Component for OnboardingLanguage {
             .width(Size::fill())
             .spacing(16.)
             .child(step_heading(
-                "RemixClient",
-                t("oneclient.onboarding.welcome.subtitle"),
+                t("oneclient.onboarding.language.title"),
+                t("oneclient.onboarding.language.subtitle"),
             ))
             .child(
                 label()
                     .text(t("oneclient.onboarding.language.choose"))
-                    .font_size(text_size(18.))
+                    .font_size(text_size(15.))
                     .font_weight(FontWeight::MEDIUM)
-                    .color(colors::fg_primary()),
+                    .color(colors::fg_secondary()),
             )
             .child(
                 ScrollArea::new()
@@ -65,11 +64,129 @@ impl Component for OnboardingLanguage {
             .into_element();
 
         onboarding_page(
-            onboarding_illustration(IconType::OnboardingLanguage),
+            preview_card(),
             content,
-            onboarding_nav(Some(back), Route::OnboardingAccount {}, true),
+            wizard_nav(
+                Some(back),
+                None,
+                move |_| {},
+                t("oneclient.common.next"),
+                true,
+                move |_| {
+                    let _ = RouterContext::get().replace(Route::OnboardingSkin {});
+                },
+            ),
         )
     }
+}
+
+/// The mock launcher is drawn from the same keys as the real welcome screen, so
+/// clicking a language changes this card in place before the user commits.
+fn preview_card() -> impl IntoElement {
+    rect()
+        .vertical()
+        .width(Size::fill())
+        .max_width(Size::px(390.))
+        .spacing(18.)
+        .padding(Gaps::new_all(26.))
+        .corner_radius(rounded(20.))
+        .background(colors::page_elevated())
+        .border(border_all_color(1., colors::brand().with_a(90)))
+        .child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .main_align(Alignment::SpaceBetween)
+                .cross_align(Alignment::Center)
+                .child(
+                    label()
+                        .text("RemixClient")
+                        .font_size(text_size(18.))
+                        .font_weight(FontWeight::BOLD)
+                        .color(colors::brand()),
+                )
+                .child(
+                    rect()
+                        .horizontal()
+                        .cross_align(Alignment::Center)
+                        .spacing(6.)
+                        .padding(Gaps::new_symmetric(5., 10.))
+                        .corner_radius(rounded(999.))
+                        .background(colors::brand().with_a(28))
+                        .child(
+                            rect()
+                                .width(Size::px(6.))
+                                .height(Size::px(6.))
+                                .corner_radius(rounded(999.))
+                                .background(colors::brand()),
+                        )
+                        .child(
+                            label()
+                                .text(t("oneclient.onboarding.language.preview.badge"))
+                                .font_size(text_size(10.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .color(colors::fg_secondary()),
+                        ),
+                ),
+        )
+        .child(
+            rect()
+                .vertical()
+                .width(Size::fill())
+                .spacing(8.)
+                .padding(Gaps::new(18., 0., 4., 0.))
+                .child(
+                    label()
+                        .text(t("oneclient.onboarding.welcome.title"))
+                        .font_size(text_size(27.))
+                        .font_weight(FontWeight::BOLD)
+                        .max_lines(3)
+                        .width(Size::fill())
+                        .color(colors::fg_primary()),
+                )
+                .child(
+                    label()
+                        .text(t("oneclient.onboarding.welcome.subtitle"))
+                        .font_size(text_size(14.))
+                        .max_lines(3)
+                        .width(Size::fill())
+                        .color(colors::fg_secondary()),
+                ),
+        )
+        .child(
+            Button::new()
+                .primary()
+                .large()
+                .width(Size::fill())
+                .child(Icon::new(IconType::Play).size(16.))
+                .text(t("oneclient.onboarding.language.preview.play")),
+        )
+        .child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .main_align(Alignment::Center)
+                .spacing(8.)
+                .child(
+                    label()
+                        .text("Minecraft 1.21.8")
+                        .font_size(text_size(11.))
+                        .color(colors::fg_secondary()),
+                )
+                .child(
+                    label()
+                        .text("·")
+                        .font_size(text_size(11.))
+                        .color(colors::fg_secondary()),
+                )
+                .child(
+                    label()
+                        .text("Fabric")
+                        .font_size(text_size(11.))
+                        .color(colors::fg_secondary()),
+                ),
+        )
+        .into_element()
 }
 
 fn language_row(

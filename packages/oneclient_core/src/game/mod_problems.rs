@@ -25,7 +25,7 @@ pub(crate) const PLATFORM_ADVICE: &str =
 pub(crate) const INCOMPATIBLE_ADVICE: &str =
     "Remove one mod from each incompatible pair, or update them to versions that work together.";
 
-const MOD_LOAD_MARKERS: [&str; 11] = [
+const MOD_LOAD_MARKERS: [&str; 13] = [
     "WrongMinecraftVersionException",
     "MissingModsException",
     "Missing or unsupported mandatory dependencies",
@@ -37,6 +37,8 @@ const MOD_LOAD_MARKERS: [&str; 11] = [
     "Could not find required mod: ",
     "requires mods [",
     "Forge Mod Loader has found a problem with your minecraft installation",
+    "Mod loading has failed",
+    "Found duplicate mods",
 ];
 
 const FABRIC_API_ID: &str = "fabric-api";

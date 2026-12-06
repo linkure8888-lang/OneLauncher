@@ -682,6 +682,8 @@ mod tests {
             exit: String::new(),
             played_secs: 0,
             cause: None,
+            cause_id: None,
+            cause_detail: None,
             suspects: Vec::new(),
             remedy: None,
             fixes: Vec::new(),

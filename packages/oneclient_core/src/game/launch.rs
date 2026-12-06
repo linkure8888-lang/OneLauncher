@@ -1012,6 +1012,8 @@ async fn report_crash(
             fixes,
             excerpt,
             game_dir: Some(cwd.to_string_lossy().to_string()),
+            cause_id: diagnosis.map(CrashDiagnosis::id),
+            cause_detail: diagnosis.and_then(CrashDiagnosis::detail),
             mod_issues,
         });
 }

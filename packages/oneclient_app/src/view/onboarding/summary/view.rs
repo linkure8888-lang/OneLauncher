@@ -1,13 +1,13 @@
 use freya::prelude::*;
 use freya::router::RouterContext;
 
-use crate::components::{ART_PREVIEW_EDGE, Button, DynamicArt, Icon, IconType, ScrollArea};
+use crate::components::{Button, Icon, IconType, PlayerModel, ScrollArea};
 use crate::hooks::ClusterBundles;
 use crate::i18n::{t, tf};
 use crate::routes::Route;
 use crate::theme::{colors, rounded, text_size};
 use crate::ui::border_all_color;
-use crate::view::onboarding::{onboarding_illustration, onboarding_slide, step_heading};
+use crate::view::onboarding::onboarding_slide;
 
 pub(super) struct SummaryView<'a> {
     pub items: &'a [ClusterBundles],
@@ -17,6 +17,8 @@ pub(super) struct SummaryView<'a> {
     pub reduce_motion: bool,
     pub parallax: bool,
     pub account_name: String,
+    pub account_id: Option<String>,
+    pub hardware: Option<String>,
     pub migration: Option<(String, String, String)>,
     pub ready: bool,
     /// A run is in flight both buttons stay down until it settles
@@ -37,6 +39,8 @@ pub(super) fn summary_view(
         reduce_motion,
         parallax,
         account_name,
+        account_id,
+        hardware,
         migration,
         ready,
         finishing,
@@ -85,6 +89,19 @@ pub(super) fn summary_view(
     };
 
     let failed = failure.is_some();
+    let mut general_rows = vec![
+        summary_line(t("oneclient.onboarding.summary.general.language"), language),
+        summary_line(
+            t("oneclient.onboarding.summary.general.account"),
+            &account_name,
+        ),
+    ];
+    if let Some(hardware) = &hardware {
+        general_rows.push(summary_line(
+            t("oneclient.onboarding.summary.general.hardware"),
+            hardware,
+        ));
+    }
 
     let content = rect()
         .vertical()
@@ -92,10 +109,7 @@ pub(super) fn summary_view(
         .height(Size::flex(1.0))
         .content(Content::Flex)
         .spacing(20.)
-        .child(step_heading(
-            t("oneclient.onboarding.summary.title"),
-            t("oneclient.onboarding.summary.subtitle"),
-        ))
+        .child(final_heading())
         .child(
             ScrollArea::new()
                 .width(Size::fill())
@@ -104,13 +118,7 @@ pub(super) fn summary_view(
                 .child(summary_section(
                     t("oneclient.onboarding.summary.general.title"),
                     None,
-                    vec![
-                        summary_line(t("oneclient.onboarding.summary.general.language"), language),
-                        summary_line(
-                            t("oneclient.onboarding.summary.general.account"),
-                            &account_name,
-                        ),
-                    ],
+                    general_rows,
                 ))
                 .child(migration_section)
                 .child(summary_section(
@@ -150,7 +158,8 @@ pub(super) fn summary_view(
                     } else {
                         version_rows
                     },
-                )),
+                ))
+                .child(optional_links(finishing)),
         )
         .maybe_child(failure.map(|reason| failure_notice(&reason)));
 
@@ -171,7 +180,7 @@ pub(super) fn summary_view(
                         .height(Size::fill())
                         .center()
                         .padding(Gaps::new_all(48.))
-                        .child(onboarding_illustration(IconType::OnboardingComplete)),
+                        .child(summary_hero(account_id)),
                 )
                 .child(
                     rect()
@@ -205,7 +214,7 @@ pub(super) fn summary_view(
                         .width(Size::px(128.))
                         .enabled(!finishing)
                         .on_press(move |_| {
-                            let _ = RouterContext::get().replace(Route::OnboardingPreferences {});
+                            let _ = RouterContext::get().replace(Route::OnboardingHardware {});
                         })
                         .text(t("oneclient.common.back"))
                         .into_element()
@@ -213,18 +222,119 @@ pub(super) fn summary_view(
                 .child(
                     Button::new()
                         .primary()
-                        .width(Size::px(160.))
+                        .large()
+                        .width(Size::px(220.))
                         .enabled(ready && !finishing)
                         .on_press(on_finish)
                         .text(if failed {
                             t("oneclient.common.try_again")
+                        } else if finishing {
+                            t("oneclient.onboarding.summary.finishing")
                         } else {
                             t("oneclient.onboarding.summary.finish")
                         })
-                        .child(Icon::new(IconType::Check).size(16.)),
+                        .child(
+                            Icon::new(if failed {
+                                IconType::RefreshCw01
+                            } else {
+                                IconType::Play
+                            })
+                            .size(16.),
+                        ),
                 ),
         )
-        .child(prefetch_art(items))
+}
+
+fn final_heading() -> Element {
+    rect()
+        .vertical()
+        .width(Size::fill())
+        .spacing(8.)
+        .child(
+            label()
+                .text(t("oneclient.onboarding.summary.title"))
+                .font_size(text_size(48.))
+                .font_weight(FontWeight::BOLD)
+                .color(colors::fg_primary()),
+        )
+        .child(
+            label()
+                .text(t("oneclient.onboarding.summary.subtitle"))
+                .font_size(text_size(16.))
+                .color(colors::fg_secondary()),
+        )
+        .into_element()
+}
+
+fn summary_hero(account_id: Option<String>) -> Element {
+    rect()
+        .vertical()
+        .width(Size::fill())
+        .height(Size::fill())
+        .center()
+        .spacing(14.)
+        .child(
+            rect().width(Size::px(290.)).height(Size::px(320.)).child(
+                PlayerModel::new(account_id.unwrap_or_default())
+                    .draggable(true)
+                    .yaw(0.55)
+                    .width(Size::fill())
+                    .height(Size::fill()),
+            ),
+        )
+        .child(
+            rect()
+                .horizontal()
+                .spacing(7.)
+                .cross_align(Alignment::Center)
+                .padding(Gaps::new_symmetric(6., 12.))
+                .corner_radius(rounded(999.))
+                .background(colors::page_elevated())
+                .border(border_all_color(1., colors::component_border()))
+                .child(
+                    Icon::new(IconType::CheckCircle)
+                        .size(14.)
+                        .color(colors::success()),
+                )
+                .child(
+                    label()
+                        .text("RemixClient")
+                        .font_size(text_size(12.))
+                        .font_weight(FontWeight::SEMI_BOLD)
+                        .color(colors::fg_primary()),
+                ),
+        )
+        .into_element()
+}
+
+fn optional_links(finishing: bool) -> Element {
+    rect()
+        .horizontal()
+        .width(Size::fill())
+        .spacing(8.)
+        .child(
+            Button::new()
+                .ghost()
+                .small()
+                .enabled(!finishing)
+                .on_press(move |_| {
+                    let _ = RouterContext::get().replace(Route::OnboardingBundles {});
+                })
+                .child(Icon::new(IconType::FolderDownload).size(14.))
+                .text(t("oneclient.onboarding.summary.bundles")),
+        )
+        .child(
+            Button::new()
+                .ghost()
+                .small()
+                .enabled(!finishing)
+                .on_press(move |_| {
+                    let _ = RouterContext::get().replace(Route::OnboardingPreferences {});
+                })
+                .child(Icon::new(IconType::PaintPour).size(14.))
+                .text(t("oneclient.onboarding.summary.appearance")),
+        )
+        .into_element()
 }
 
 fn failure_notice(reason: &str) -> Element {
@@ -252,24 +362,6 @@ fn failure_notice(reason: &str) -> Element {
                 .font_size(text_size(11.))
                 .color(colors::fg_secondary()),
         )
-        .into_element()
-}
-
-fn prefetch_art(items: &[ClusterBundles]) -> impl IntoElement {
-    rect()
-        .horizontal()
-        .width(Size::fill())
-        .height(Size::px(1.))
-        .overflow(Overflow::Clip)
-        .opacity(0.)
-        .interactive(false)
-        .children(items.iter().map(|cb| {
-            rect()
-                .width(Size::px(1.))
-                .height(Size::px(1.))
-                .child(DynamicArt::for_cluster(&cb.cluster).max_edge(ART_PREVIEW_EDGE))
-                .into_element()
-        }))
         .into_element()
 }
 

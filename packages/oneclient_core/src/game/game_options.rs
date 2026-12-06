@@ -26,7 +26,17 @@ pub async fn write_graphics_backend(
     backend: GraphicsBackend,
 ) -> LauncherResult<()> {
     let path = game_dir.join(OPTIONS_NAME);
-    let options = polyio::read_to_string(&path).await.unwrap_or_default();
+    let options = match polyio::read_to_string(&path).await {
+        Ok(text) => text,
+        // A missing file has no line to replace, same as an outdated one
+        Err(polyio::IOError::PathIOError { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            return Err(GameError::OptionsOutdated.into());
+        }
+        // Any other read failure must surface, not look like an empty file
+        Err(err) => return Err(err.into()),
+    };
     let Some(current) = find_graphics_backend(&options) else {
         return Err(GameError::OptionsOutdated.into());
     };

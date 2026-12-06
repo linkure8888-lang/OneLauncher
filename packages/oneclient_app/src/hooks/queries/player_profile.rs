@@ -22,6 +22,12 @@ impl QueryCapability for FetchPlayerProfileQuery {
     type Keys = PlayerProfileQueryKeys;
 
     async fn run(&self, keys: &Self::Keys) -> Result<Self::Ok, Self::Err> {
+        // The wizard previews bundled and library skins through an empty id:
+        // answer from the placeholder so no profile request ever leaves the app.
+        if keys.uuid.trim().is_empty() {
+            return Ok(minecraft::PlayerProfileView::placeholder());
+        }
+
         let access_token = keys.access_token.clone();
 
         let state = crate::launcher::state()?;
