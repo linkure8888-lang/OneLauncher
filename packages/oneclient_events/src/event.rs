@@ -104,10 +104,49 @@ pub enum ProgressEvent {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GameEvent {
-    Stage { cluster_id: i64, stage: LaunchStage },
-    Log { cluster_id: i64, line: String },
-    Failed { cluster_id: i64, message: String },
+    Stage {
+        cluster_id: i64,
+        stage: LaunchStage,
+    },
+    Log {
+        cluster_id: i64,
+        line: String,
+    },
+    Failed {
+        cluster_id: i64,
+        message: String,
+    },
     Crashed(Box<GameCrash>),
+    /// The pre-launch mod guard disabled jars Fabric could not resolve so
+    /// the game starts without them instead of crashing
+    ModsAutoDisabled {
+        cluster_id: i64,
+        mods: Vec<DisabledMod>,
+    },
+}
+
+/// Why the pre-launch mod guard turned a jar off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DisabledModReason {
+    /// Its dependency is not present in the cluster at all
+    MissingDependency,
+    /// Its dependency is present but outside the required range
+    WrongVersion,
+    /// Another jar provides the same mod id with a newer version
+    Duplicate,
+    /// It declares itself built for another Minecraft version
+    Environment,
+}
+
+/// One jar the pre-launch mod guard disabled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DisabledMod {
+    pub file: String,
+    pub name: Option<String>,
+    pub reason: DisabledModReason,
+    pub dependency: Option<String>,
+    pub wanted: Option<String>,
+    pub present: Option<String>,
 }
 
 /// Stable identity of a recognised crash cause.

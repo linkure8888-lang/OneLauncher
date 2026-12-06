@@ -201,6 +201,15 @@ fn spawn_notification_handler(mut rx: oneclient_events::EventReceiver) {
                         );
                     });
                 }
+                Event::Game(GameEvent::ModsAutoDisabled { cluster_id, mods }) => {
+                    mp.suspend(|| {
+                        tracing::warn!(
+                            cluster_id,
+                            disabled = mods.len(),
+                            "mod guard disabled broken mods"
+                        );
+                    });
+                }
                 // No TTY dialog here answer `None` so the waiting task fails
                 // cleanly instead of hanging on a prompt nobody can answer
                 Event::Notification(Notification::Prompt(request)) => {

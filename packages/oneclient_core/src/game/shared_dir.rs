@@ -1294,7 +1294,7 @@ async fn detach_overwritten_link(services: &LauncherServices, path: &Path, old_h
     true
 }
 
-async fn forget_manifest_entry(cluster_dir: &Path, relative: &str) {
+pub(crate) async fn forget_manifest_entry(cluster_dir: &Path, relative: &str) {
     let _guard = manifest::lock().await;
     if let Some(mut loaded) = manifest::load(cluster_dir, manifest::MODS_MANIFEST_NAME).await {
         loaded.entries.retain(|entry| entry.path != relative);

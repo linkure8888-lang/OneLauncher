@@ -10,7 +10,7 @@ use oneclient_events::{Event, EventReceiver, GameEvent, LaunchStage, ProgressEve
 use tokio::sync::mpsc;
 
 use crate::hooks::{Actions, PumpSignal};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::notifications::{MESSAGE_TOAST_TTL, PendingPromptView};
 use crate::state::{AppChannel, AppState, LoginProgress, StorageScanProgress};
 
@@ -138,6 +138,7 @@ impl EventPump {
         let mut logs: Vec<(i64, String)> = Vec::new();
         let mut failed: Option<(i64, String)> = None;
         let mut crashed: Vec<oneclient_events::GameCrash> = Vec::new();
+        let mut mod_guard: Vec<(i64, Vec<oneclient_events::DisabledMod>)> = Vec::new();
         let mut login: Option<Option<LoginProgress>> = None;
         let mut storage_scan: Option<Option<StorageScanProgress>> = None;
         let mut sync_complete = false;
@@ -177,6 +178,9 @@ impl EventPump {
                     failed = Some((cluster_id, message));
                 }
                 Event::Game(GameEvent::Crashed(crash)) => crashed.push(*crash),
+                Event::Game(GameEvent::ModsAutoDisabled { cluster_id, mods }) => {
+                    mod_guard.push((cluster_id, mods));
+                }
                 Event::Progress(ProgressEvent::Update {
                     id,
                     ref label,
@@ -232,6 +236,17 @@ impl EventPump {
                 }
                 guard.game.push_crash(crash);
                 folded.crashed = true;
+            }
+            if !mod_guard.is_empty() {
+                let message = mod_guard_message(&mod_guard);
+                drop(guard);
+                let mut guard = self.station.write_channel(AppChannel::Notifications);
+                let AppState {
+                    notifications,
+                    inbox,
+                    ..
+                } = &mut **guard;
+                notifications.dispatch(inbox, message);
             }
         }
 
@@ -436,4 +451,71 @@ pub fn report_startup_failure(station: &RadioStation<AppState, AppChannel>, err:
             },
         )),
     );
+}
+
+/// Builds the localized warning the mod guard turns into a toast and an
+/// inbox entry when it had to disable jars before a launch
+fn mod_guard_message(disabled: &[(i64, Vec<oneclient_events::DisabledMod>)]) -> Event {
+    let items: Vec<String> = disabled
+        .iter()
+        .flat_map(|(_, mods)| mods.iter())
+        .map(|entry| {
+            let name = entry
+                .name
+                .as_deref()
+                .map(str::to_owned)
+                .unwrap_or_else(|| entry.file.trim_end_matches(".jar").to_string());
+
+            let reason = match entry.reason {
+                oneclient_events::DisabledModReason::MissingDependency => {
+                    let dep = entry.dependency.as_deref().unwrap_or("");
+
+                    tf("oneclient.events.mods_disabled.reason.missing", &[&dep])
+                }
+                oneclient_events::DisabledModReason::WrongVersion => {
+                    let wanted = entry.dependency.as_deref().unwrap_or("");
+                    let wanted = match &entry.wanted {
+                        Some(range) => format!("{wanted} {range}"),
+                        None => wanted.to_string(),
+                    };
+                    let present = entry.present.as_deref().unwrap_or("");
+
+                    tf(
+                        "oneclient.events.mods_disabled.reason.wrong_version",
+                        &[&wanted, &present],
+                    )
+                }
+                oneclient_events::DisabledModReason::Duplicate => {
+                    t("oneclient.events.mods_disabled.reason.duplicate").to_string()
+                }
+                oneclient_events::DisabledModReason::Environment => {
+                    let version = entry
+                        .wanted
+                        .as_deref()
+                        .or(entry.present.as_deref())
+                        .unwrap_or("");
+
+                    tf(
+                        "oneclient.events.mods_disabled.reason.environment",
+                        &[&version],
+                    )
+                }
+            };
+
+            format!("{name} — {reason}")
+        })
+        .collect();
+
+    Event::Notification(oneclient_events::Notification::Message(
+        oneclient_events::Message {
+            title: t("oneclient.events.mods_disabled.title").into(),
+            body: format!(
+                "{} {}",
+                t("oneclient.events.mods_disabled.intro"),
+                items.join(", ")
+            ),
+            level: oneclient_events::Level::Info,
+            link: None,
+        },
+    ))
 }

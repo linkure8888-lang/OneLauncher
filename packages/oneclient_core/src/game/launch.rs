@@ -457,6 +457,12 @@ async fn start(
         tracing::warn!(cluster_id, error = %err, "failed to materialize cluster content");
     }
 
+    // A folder Fabric cannot resolve kills the whole launch, so the guard
+    // disables the provably broken jars first and reports them
+    if mods_in_cluster {
+        crate::game::mod_guard::guard_launch(&state.services, &cluster).await;
+    }
+
     if !dedicated {
         crate::game::link_cluster_logs(&cluster, &cwd).await;
     }
