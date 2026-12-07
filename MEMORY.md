@@ -310,6 +310,15 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
 - OneConfig panel re-entry found and killed: oneConfigKeybind=RightShift in oneconfig.json — cleared.
 - Blur reported not working by user — config looks ok, verify next session.
 
+### Pre-launch mod guard (2026-12-05, boss-delegated)
+- New pkg oneclient_core/src/game/mod_guard.rs: before every launch scans mods/*.jar fabric.mod.json,
+  auto-DISABLES provably fatal jars (duplicate mod ids, missing deps, version conflicts, mc-version env
+  conflicts like macos-input-fixes) via disable_cluster_artifacts (+ bundle override saved) and file
+  removal, then emits GameEvent::ModsAutoDisabled -> app localized toast (oneclient.events.mods_disabled.*).
+- Conservative: unparseable metadata skipped, cascade re-detection 5 rounds, cap 10 disables per launch.
+- Released v2.12.7 (tag pushed, workflow 47852842905): onboarding + crash self-service + mod guard.
+- User gave broad delegation ("устал, занимаюсь шахматами"): act without asking now.
+
 ## Keys, secrets and endpoints
 
 - Discord Application ID: `1569698419491217500` (`oneclient_common/src/constants.rs`).
