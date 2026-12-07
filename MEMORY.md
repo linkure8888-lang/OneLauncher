@@ -310,6 +310,15 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
 - OneConfig panel re-entry found and killed: oneConfigKeybind=RightShift in oneconfig.json — cleared.
 - Blur reported not working by user — config looks ok, verify next session.
 
+### v2.12.7 RELEASED (2026-12-07)
+- Published: Windows setup+sig, macOS arm dmg+sig, latest.json (signed, format present). v2.12.6 release+tag deleted.
+- Installed 2.12.7 locally: extracted NSIS with 7z -> %LOCALAPPDATA/RemixClient/oneclient_app.exe (66.9MB) AND portable.
+  (Silent NSIS /S failed with exit=1; local cargo release build crashed 0xc0000409 twice at LTO — 7z extraction was the clean way.)
+- Linux AppImage job failed deterministically: appimage tool downloads type2-runtime from "continuous" artifact /
+  AppRun step; retried 5x. Minimal fix pushed: tarball now packaged BEFORE AppImage (commit 70f0b3b9).
+  mac Intel job cancelled — next release will cover it Jenkins-free; CI rust builds pass on linux.
+- Desktop/.env has CRLF no-= line that breaks oneclient_db release builds (137 dotenv errors); moved-aside during build.
+
 ### Pre-launch mod guard (2026-12-05, boss-delegated)
 - New pkg oneclient_core/src/game/mod_guard.rs: before every launch scans mods/*.jar fabric.mod.json,
   auto-DISABLES provably fatal jars (duplicate mod ids, missing deps, version conflicts, mc-version env
