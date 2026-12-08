@@ -71,7 +71,9 @@ final class RemixShield implements RemixModule {
 
     @Override
     public Origin defaultOrigin(Minecraft client, RemixConfig config) {
-        // Above the hotbar centre, where the player already looks in a fight.
+        // Above the hotbar centre, where the player already looks in a fight. The panel's
+        // left edge goes on the centre so it grows to the right instead of sliding as the
+        // countdown text changes width every frame.
         int x = client.getWindow().getGuiScaledWidth() / 2;
         int y = client.getWindow().getGuiScaledHeight();
         return new Origin(x, y - 44);
@@ -87,6 +89,12 @@ final class RemixShield implements RemixModule {
     }
 
     private float cooldownSeconds(Minecraft client) {
+        // The HUD keeps drawing for the whole game session, so player is null in menus,
+        // on the title screen and while the world loads: reading through it here threw and
+        // the panel silently vanished from the editor's hit test.
+        if (client.player == null) {
+            return 0.0f;
+        }
         net.minecraft.world.item.ItemStack stack = shieldStackOrNull();
         if (stack == null) {
             return 0.0f;

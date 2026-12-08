@@ -20,8 +20,14 @@ final class RemixPerf implements RemixModule {
 
     private static final long CPS_WINDOW_MS = 1000L;
     private static final int ROW_HEIGHT = 10;
+    /**
+     * Upper bound of the click buffer. The panel can be switched off for a whole session,
+     * and the pre-attack callback keeps buffering in the meantime, so the deque has to be
+     * capped: one entry per swing attempt forever would grow without limit.
+     */
+    private static final int MAX_CLICKS = 64;
 
-    /** Attack timestamps, used to count clicks inside the last second. */
+    /** Attack timestamps, used to count clicks inside the last second. Client thread only. */
     private static final ArrayDeque<Long> CLICKS = new ArrayDeque<>();
 
     private RemixPerf() {
@@ -30,7 +36,25 @@ final class RemixPerf implements RemixModule {
     /** Called from the pre-attack callback: one entry per real swing attempt. */
     static void recordClick() {
         long now = System.currentTimeMillis();
+        // Pruning happens here, not while drawing: render must not mutate shared state,
+        // and width()/height()/render() would each prune the same buffer every frame.
+        discardExpired(now);
         CLICKS.addLast(now);
+        while (CLICKS.size() > MAX_CLICKS) {
+            CLICKS.removeFirst();
+        }
+    }
+
+    private static void discardExpired(long now) {
+        Iterator<Long> it = CLICKS.iterator();
+        while (it.hasNext()) {
+            if (now - it.next() > CPS_WINDOW_MS) {
+                it.remove();
+            } else {
+                // Entries are appended in time order, so the first live one ends the scan.
+                break;
+            }
+        }
     }
 
     @Override
@@ -96,18 +120,22 @@ final class RemixPerf implements RemixModule {
             }
         }
 
-        long now = System.currentTimeMillis();
-        Iterator<Long> it = CLICKS.iterator();
-        while (it.hasNext()) {
-            if (now - it.next() > CPS_WINDOW_MS) {
-                it.remove();
-            }
-        }
-        int cps = CLICKS.size();
+        int cps = clicksInWindow(System.currentTimeMillis());
         if (cps > 0) {
             lines.add(new Line(cps + " CPS", RemixDraw.YELLOW));
         }
         return lines;
+    }
+
+    /** Clicks in the last second, without touching the buffer. */
+    private static int clicksInWindow(long now) {
+        int count = 0;
+        for (long time : CLICKS) {
+            if (now - time <= CPS_WINDOW_MS) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private record Line(String text, int color) {

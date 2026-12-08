@@ -40,6 +40,7 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
 | App icon | done | Real design from the user's image (`design/icon-source.jpg`): transparent master `C:\Users\user\Desktop\remix-icon.png` → PNG set, `icon.ico` (16–256), `icon.icns` (16–1024), tray, StoreLogo. Generator: `%TEMP%\remix-icon-tool` (Rust + `image`) |
 | HUD (axe/sword/totem + presets) | done in `companion/`, not shipped | Movable HUD modules + on-screen editor, see "Companion mod" below. Still missing the launcher-side install |
 | QA sandbox | research | Subagent researching Windows Sandbox / separate desktop / UI automation |
+| Companion bug sweep | done | NPE щита вне мира, утечка CPS-буфера, сырые ключи в редакторе, Esc не закрывал, частичный RU; правила вынесены в `CLAUDE.md` |
 
 ## Session notes: v2.12.0 (2026-11-24 evening)
 

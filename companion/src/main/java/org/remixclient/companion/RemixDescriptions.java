@@ -51,8 +51,14 @@ final class RemixDescriptions {
         EN.put("toggleSprint", "Keep sprinting while walking forward, without holding the sprint key.");
     }
 
-    /** English labels for the settings screen titles. */
+    /** Title of one option in the player's language, for our own settings screen. */
     static String label(String field) {
+        if (shouldUseRussianStatic()) {
+            String ru = RU_LABELS.get(field);
+            if (ru != null) {
+                return ru;
+            }
+        }
         String en = EN_LABELS.get(field);
         return en != null ? en : field;
     }
@@ -141,6 +147,31 @@ final class RemixDescriptions {
         EN_LABELS.put("opacity", "Panel opacity");
         EN_LABELS.put("toggleSprint", "Toggle sprint");
         EN_LABELS.put("fullBrightness", "Full brightness");
+    }
+
+    /** Russian titles for the settings screen, mirroring {@link #EN_LABELS}. */
+    private static final Map<String, String> RU_LABELS = new LinkedHashMap<>();
+
+    static {
+        RU_LABELS.put("hitEffects", "Частицы удара");
+        RU_LABELS.put("jumpCircles", "Кольца при прыжке");
+        RU_LABELS.put("trails", "След игрока");
+        RU_LABELS.put("killEffect", "Эффект убийства");
+        RU_LABELS.put("totemBurst", "Фонтан тотема");
+        RU_LABELS.put("damageNumbers", "Цифры урона");
+        RU_LABELS.put("lowHpEnabled", "Предупреждение о низком HP");
+        RU_LABELS.put("lowHpPercent", "Порог низкого HP");
+        RU_LABELS.put("hitParticleCount", "Количество частиц удара");
+        RU_LABELS.put("showCrosshair", "Свой прицел");
+        RU_LABELS.put("crosshairDot", "Точка в центре");
+        RU_LABELS.put("crosshairOutline", "Обводка прицела");
+        RU_LABELS.put("crosshairHitTint", "Подсветка при попадании");
+        RU_LABELS.put("crosshairGap", "Зазор прицела");
+        RU_LABELS.put("crosshairLength", "Длина линий");
+        RU_LABELS.put("crosshairThickness", "Толщина линий");
+        RU_LABELS.put("opacity", "Прозрачность панелей");
+        RU_LABELS.put("toggleSprint", "Автоспринт");
+        RU_LABELS.put("fullBrightness", "Полная яркость");
     }
 
     static boolean apply(RemixConfig config) {

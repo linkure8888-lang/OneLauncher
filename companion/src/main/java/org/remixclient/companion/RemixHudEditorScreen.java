@@ -64,9 +64,8 @@ public class RemixHudEditorScreen extends Screen {
                         bounds.y() + bounds.height(), COLOR_DISABLED);
             }
 
-            Component label = module.enabled(config)
-                    ? RemixLang.component("module." + module.id())
-                    : RemixLang.off(RemixLang.component("module." + module.id()));
+            Component title = module.title();
+            Component label = module.enabled(config) ? title : RemixLang.off(title);
             int labelWidth = font.width(label);
             int labelX = Math.max(0, Math.min(width - labelWidth, bounds.x()));
             int labelY = bounds.y() > 10 ? bounds.y() - 10 : bounds.y() + bounds.height() + 1;
@@ -170,6 +169,14 @@ public class RemixHudEditorScreen extends Screen {
             config.resetLayout();
             dragging = null;
             config.save();
+            return true;
+        }
+        if (event.key() == InputConstants.KEY_ESCAPE) {
+            // The hint promises "Esc: done", so it must close the editor by itself instead of
+            // being handed to super and relying on whatever screen the player had before.
+            dragging = null;
+            // onClose() clears the screen and removed() persists the layout on the way out.
+            onClose();
             return true;
         }
         return super.keyPressed(event);
