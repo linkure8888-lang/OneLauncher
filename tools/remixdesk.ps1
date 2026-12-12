@@ -23,6 +23,7 @@ param(
 $code = @"
 using System;
 using System.Text;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 public static class Desk {
@@ -155,8 +156,20 @@ public static class Desk {
         STARTUPINFO si = new STARTUPINFO();
         si.cb = (uint)Marshal.SizeOf(si);
         si.desktop = desk;
+        // quote every token with spaces or the launcher splits cluster names
+        var rest = "";
+        if (!string.IsNullOrEmpty(args)) {
+            var parts = args.Split('\n');
+            for (int i = 0; i < parts.Length; i++) {
+                var t = parts[i].Trim();
+                if (t.Length == 0) continue;
+                bool openQuote = t[0] == '"';
+                if (t.Contains(' ') && !openQuote) t = '"' + t + '"';
+                rest = rest.Length == 0 ? t : rest + " " + t;
+            }
+        }
+        string cmd = rest.Length == 0 ? '"' + exe + '"' : '"' + exe + "\" " + rest;
         PROCESS_INFORMATION pi;
-        string cmd = string.IsNullOrEmpty(args) ? '"' + exe + '"' : '"' + exe + "\" " + args;
         return CreateProcess(null, cmd, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, null, ref si, out pi);
     }
 }
@@ -192,7 +205,7 @@ switch ($Command) {
         $exe = $Args[0]
         $rest = @()
         if ($Args.Count -gt 1) { $rest = $Args[1..($Args.Count - 1)] }
-        $ok = [Desk]::Launch($DESK, $exe, ($rest -join ' '))
+        $ok = [Desk]::Launch($DESK, $exe, ($rest -join "`n"))
         if (-not $ok) { throw "CreateProcess failed for $exe" }
         Write-Output "started on ${DESK}: $exe"
     }
@@ -246,6 +259,110 @@ switch ($Command) {
         }
         [Desk]::EnumDesktopWindows($handle, $cb, [IntPtr]::Zero) | Out-Null
         if ($saved -eq 0) { Write-Output 'no capturable windows on the hidden desk' }
+    }
+
+    'msgkey' {
+        # keyboard via the window message queue: works on inactive-desktop
+        # windows where SendInput cannot reach
+        $h = [Desk]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, $null, $Args[0])
+        if ($h -eq [IntPtr]::Zero) { throw "window not found: $($Args[0])" }
+        $vk = if ($Args[1] -match '^0x') { [Convert]::ToInt32($Args[1], 16) } else { [int]$Args[1] }
+        $scan = [Desk]::MapVirtualKey([uint32]$vk, 0)
+        $lp = (1 -shl 25) -bor ($scan -shl 16)
+        [Desk]::PostMessage($h, 0x0100, [IntPtr]$vk, [IntPtr]$lp) | Out-Null
+        Start-Sleep -Milliseconds 80
+        [Desk]::PostMessage($h, 0x0101, [IntPtr]$vk, [IntPtr]($lp -bor (1 -shl 30) -bor (1 -shl 31))) | Out-Null
+        Write-Output "msgkey vk=0x{0:X} -> {1}" -f $vk, $Args[0]
+    }
+
+    'msgclick' {
+        # mouse click via the window message queue at window-relative coords
+        $h = [Desk]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, $null, $Args[0])
+        if ($h -eq [IntPtr]::Zero) { throw "window not found: $($Args[0])" }
+        $x = [int]$Args[1]; $y = [int]$Args[2]
+        $lp = [IntPtr](($y -shl 16) -bor ($x -band 0xFFFF))
+        [Desk]::PostMessage($h, 0x0200, [IntPtr]::Zero, $lp) | Out-Null
+        Start-Sleep -Milliseconds 60
+        [Desk]::PostMessage($h, 0x0201, [IntPtr]1, $lp) | Out-Null
+        Start-Sleep -Milliseconds 60
+        [Desk]::PostMessage($h, 0x0202, [IntPtr]::Zero, $lp) | Out-Null
+        Write-Output "msgclick ${x},${y} -> $($Args[0])"
+    }
+
+    'switch' {
+        # make the hidden desk the ACTIVE one: the screen will show it until
+        # 'switchback'. SendInput lands only in the active input desk.
+        $script:prev = [Desk]::OpenInputDesktop(0, $false, [Desk]::DESKTOP_ALL)
+        if ($script:prev -ne [IntPtr]::Zero) {
+            # remember which desk to return to
+            $sb = New-Object System.Text.StringBuilder 256
+            $null = $sb
+            Set-Content -Path "$env:TEMP\oc9_prev_desk.txt" -Value 'default'
+        }
+        $handle = Get-Desk
+        [Desk]::SwitchDesktop($handle) | Out-Null
+        Write-Output 'hidden desk is now ACTIVE - send switchback to return'
+    }
+
+    'switchback' {
+        # returning to the desktop the player saw before the switch: the only
+        # safe target is the input desktop that was active before 'switch'
+        $handle = [Desk]::OpenInputDesktop(0, $false, [Desk]::DESKTOP_ALL)
+        # after the switch the input desktop IS RemixDesk, so reopen the
+        # original by name recorded at switch time
+        $prev = 'Default'
+        try { $prev = (Get-Content "$env:TEMP\oc9_prev_desk.txt" -ErrorAction Stop | Select-Object -First 1) } catch { }
+        $h = [Desk]::OpenDesktop($prev, 0, $false, [Desk]::DESKTOP_ALL)
+        if ($h -eq [IntPtr]::Zero -or $prev -eq 'default') {
+            # the default interactive desk is always named 'Default'
+            $h = [Desk]::OpenDesktop('Default', 0, $false, [Desk]::DESKTOP_ALL)
+        }
+        if ($h -ne [IntPtr]::Zero) {
+            [Desk]::SwitchDesktop($h) | Out-Null
+            Write-Output "switched back to $prev"
+        } else {
+            throw 'cannot switch back'
+        }
+    }
+
+    'show' {
+        # SW_RESTORE = 9 for a window on the hidden desk by handle
+        $h = [IntPtr][long]$Args[0]
+        Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class SW { [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool SetFocus(IntPtr h); }' -ErrorAction SilentlyContinue | Out-Null
+        [SW]::ShowWindow($h, 9) | Out-Null
+        [SW]::SetForegroundWindow($h) | Out-Null
+        [SW]::SetFocus($h) | Out-Null
+        Write-Output 'restored+foreground'
+    }
+
+    'hwnd' {
+        # prints the handle of the largest visible window on the hidden desk
+        $handle = Get-Desk
+        $best = [IntPtr]::Zero
+        $bestArea = 0
+        $bestTitle = ''
+        $cb = [Desk+EnumProc]{
+            param($h, $param)
+            if ([Desk]::IsWindowVisible($h)) {
+                $r = New-Object Desk+RECT
+                [Desk]::GetWindowRect($h, [ref]$r) | Out-Null
+                $area = ($r.R - $r.L) * ($r.B - $r.T)
+                if ($area -gt $script:bestArea) {
+                    $sb = New-Object System.Text.StringBuilder 256
+                    [Desk]::GetWindowText($h, $sb, 256) | Out-Null
+                    $script:bestArea = $area
+                    $script:best = $h
+                    $script:bestTitle = $sb.ToString()
+                }
+            }
+            return $true
+        }
+        [Desk]::EnumDesktopWindows($handle, $cb, [IntPtr]::Zero) | Out-Null
+        if ($script:best -ne [IntPtr]::Zero) {
+            Write-Output "$($script:best.ToInt64()) [$($script:bestTitle)]"
+        } else {
+            Write-Output 'none'
+        }
     }
 
     'windows' {
