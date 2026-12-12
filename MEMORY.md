@@ -329,6 +329,18 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
 - Released v2.12.7 (tag pushed, workflow 47852842905): onboarding + crash self-service + mod guard.
 - User gave broad delegation ("устал, занимаюсь шахматами"): act without asking now.
 
+### Hidden desktop rig remixdesk.ps1 (2026-12-12, boss idea)
+- Boss found the Win32 CreateDesktop trick: separate kernel-level desktop, 0 MB, own input queue.
+- tools/remixdesk.ps1: start|shot|windows|click|key|kill. PrintWindow(flag 2) per window is the only
+  thing that captures an INACTIVE desktop (BitBlt mirrors the visible screen). SendInput works after
+  SetThreadDesktop. Callback scriptblocks cannot see  — bind needed values first.
+- Launcher in the sandbox Sandboxie was NOT needed for this (Sbie = file isolation only); per boss order
+  Sandboxie-Plus uninstalled again, downloads cleaned. REAL E2E VERIFIED through the sandbox:
+  game boots to title with 376 mods after fixing the stack: OneConfig 1.11.2 (launcher-managed) +
+  polycompose 3.1.6 + fabric-language-kotlin 1.14.4 (both in real mods folder now).
+- Rebrand lesson: tools/oneconfig-rebrand renamed the jar but NOT the version field (declared 1.9.4).
+  The 1.10.4 rebranded jar is retired to quarantine; 1.11.2 upstream is the live one.
+
 ## Keys, secrets and endpoints
 
 - Discord Application ID: `1569698419491217500` (`oneclient_common/src/constants.rs`).
