@@ -11,6 +11,12 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
 - Scope decision: rebrand only the user-facing product (brand, UI, installer,
   data folders). Internal crate names stay `oneclient_*` on purpose.
 
+## Fuzzy search (2026-12-13)
+
+- Engine: packages/oneclient_common/src/search.rs — OSA typos + NEW Cyrillic translit (содиум→sodium) + wrong-layout swap (cjlbev→sodium, ывщшгь→sodium). 13 unit tests.
+- Wired into: package manager (was already), worlds, datapacks, instance version picker. Log/console filters stay plain contains on purpose.
+- remixdesk rig: Freya launcher can be LOOKED at on the hidden desk but NOT driven — PostMessage mouse/keys do not reach it, SendInput needs the desk active (forbidden). Game E2E needs explicit user go.
+
 ## Current status
 
 | Area | Status | Notes |
