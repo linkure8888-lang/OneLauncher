@@ -210,6 +210,20 @@ switch ($Command) {
         Write-Output "started on ${DESK}: $exe"
     }
 
+    'screen' {
+        # full-screen BitBlt; only meaningful while the hidden desk is ACTIVE
+        $handle = Get-Desk
+        $old = [Desk]::SetThreadDesktop($handle)
+        $w = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
+        $h2 = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
+        $bmp = New-Object System.Drawing.Bitmap $w, $h2
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+        $bmp.Save($Args[0], [System.Drawing.Imaging.ImageFormat]::Png)
+        $g.Dispose(); $bmp.Dispose()
+        Write-Output "saved $($Args[0]) (${w}x${h2})"
+    }
+
     'shot' {
         # BitBlt on an inactive desktop mirrors the visible screen (DWM only
         # composites the input desk), so the desk's windows are captured with
@@ -290,6 +304,11 @@ switch ($Command) {
     }
 
     'switch' {
+        # DANGEROUS: shows the hidden desk on the user's monitor. Locked behind
+        # an explicit opt-in so an agent can never flash the screen by accident.
+        if ($env:REMIXDESK_ALLOW_SWITCH -ne '1') {
+            throw 'switch is locked: it flashes the user screen. Set REMIXDESK_ALLOW_SWITCH=1 only when the user explicitly agreed.'
+        }
         # make the hidden desk the ACTIVE one: the screen will show it until
         # 'switchback'. SendInput lands only in the active input desk.
         $script:prev = [Desk]::OpenInputDesktop(0, $false, [Desk]::DESKTOP_ALL)
@@ -305,6 +324,9 @@ switch ($Command) {
     }
 
     'switchback' {
+        if ($env:REMIXDESK_ALLOW_SWITCH -ne '1') {
+            throw 'switchback is locked together with switch (REMIXDESK_ALLOW_SWITCH=1 to enable).'
+        }
         # returning to the desktop the player saw before the switch: the only
         # safe target is the input desktop that was active before 'switch'
         $handle = [Desk]::OpenInputDesktop(0, $false, [Desk]::DESKTOP_ALL)
@@ -322,6 +344,33 @@ switch ($Command) {
             Write-Output "switched back to $prev"
         } else {
             throw 'cannot switch back'
+        }
+    }
+
+    'showtitle' {
+        # restore+focus the window whose title contains the substring
+        $handle = Get-Desk
+        $script:needle = $Args[0]
+        $script:found = [IntPtr]::Zero
+        $cb = [Desk+EnumProc]{
+            param($h, $param)
+            if ([Desk]::IsWindowVisible($h)) {
+                $sb = New-Object System.Text.StringBuilder 256
+                [Desk]::GetWindowText($h, $sb, 256) | Out-Null
+                if ($sb.ToString() -like "*$script:needle*") { $script:found = $h; return $false }
+            }
+            return $true
+        }
+        [Desk]::EnumDesktopWindows($handle, $cb, [IntPtr]::Zero) | Out-Null
+        if ($script:found -ne [IntPtr]::Zero) {
+            Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class SW2 { [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h); [DllImport("user32.dll")] public static extern IntPtr SetActiveWindow(IntPtr h); }' -ErrorAction SilentlyContinue | Out-Null
+            [SW2]::ShowWindow($script:found, 9) | Out-Null
+            [SW2]::SetActiveWindow($script:found) | Out-Null
+            [SW2]::SetForegroundWindow($script:found) | Out-Null
+            [SW2]::SetFocus($script:found) | Out-Null
+            Write-Output "restored $($script:found.ToInt64())"
+        } else {
+            Write-Output "not found: $needle"
         }
     }
 
