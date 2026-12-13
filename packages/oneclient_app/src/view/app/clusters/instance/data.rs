@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use oneclient_cluster::naming::{MAX_NAME_CHARS, validate_instance_name};
 use oneclient_common::domain::GameLoader;
+use oneclient_common::search::SearchQuery;
 use oneclient_content::packages::ProviderId;
 use oneclient_core::clusters::ClusterKind;
 use oneclient_core::{BundleArchive, ExternalInstance, GameVersionKind, ScreenedInstance};
@@ -297,7 +298,7 @@ fn build_version_list(
     filter: u8,
     needle: &str,
 ) -> VersionList {
-    let matches_needle = |id: &str| needle.is_empty() || id.to_lowercase().contains(needle);
+    let matches_needle = |id: &str| SearchQuery::new(needle).matches(id);
 
     if choice == TypeChoice::OneClient {
         return VersionList::Curated(

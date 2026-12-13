@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use freya::prelude::*;
 use oneclient_common::parse_mc_version;
+use oneclient_common::search::SearchQuery;
 use oneclient_core::clusters::Cluster;
 use oneclient_core::settings::ViewLayout;
 
@@ -60,7 +61,11 @@ pub(super) fn notify_in_use(dispatch: &crate::Actions, body: &'static str) {
 }
 
 pub(super) fn matches_search(needle: &str, fields: &[&str]) -> bool {
-    needle.is_empty() || fields.iter().any(|f| f.to_lowercase().contains(needle))
+    // Typo-tolerant match shared with the package manager so «содиум» still
+    // finds Sodium here, not just in the search-backed tabs
+    SearchQuery::new(needle)
+        .best_score(fields.iter().copied())
+        .is_some()
 }
 
 pub(super) fn toolbar_panel(leading: Option<Element>, controls: Vec<Element>) -> Element {

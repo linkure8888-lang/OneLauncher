@@ -46,7 +46,133 @@ const MIN_TYPO_LEN: usize = 4;
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SearchQuery {
     text: String,
-    terms: Vec<String>,
+    /// Whole-query variants: original plus translit/layout siblings
+    texts: Vec<String>,
+    /// Per-term variant lists, tried until one of them matches
+    terms: Vec<Vec<String>>,
+}
+
+/// Phonetic Cyrillic→Latin reading of a term (`None` if it has no Cyrillic)
+fn translit(term: &str) -> Option<String> {
+    let mut out = String::with_capacity(term.len());
+    let mut any = false;
+    for c in term.chars() {
+        let mapped = match c {
+            'а' | 'a' => "a",
+            'б' | 'b' => "b",
+            'в' | 'v' => "v",
+            'г' | 'g' => "g",
+            'д' | 'd' => "d",
+            'е' | 'ё' | 'э' => "e",
+            'ж' => "zh",
+            'з' => "z",
+            'и' | 'й' => "i",
+            'к' | 'k' => "k",
+            'л' => "l",
+            'м' => "m",
+            'н' => "n",
+            'о' => "o",
+            'п' => "p",
+            'р' => "r",
+            'с' => "s",
+            'т' => "t",
+            'у' => "u",
+            'ф' => "f",
+            'х' => "h",
+            'ц' => "c",
+            'ч' => "ch",
+            'ш' => "sh",
+            'щ' => "sch",
+            'ы' => "y",
+            'ю' => "yu",
+            'я' => "ya",
+            'ъ' | 'ь' => "",
+            _ => {
+                out.push(c);
+                continue;
+            }
+        };
+        out.push_str(mapped);
+        any = true;
+    }
+    any.then_some(out)
+}
+
+/// QWERTY↔ЙЦУКЕН key swap for a query typed in the wrong keyboard layout
+/// (`None` if no key remaps)
+fn relayout(term: &str) -> Option<String> {
+    const PAIRS: &[(char, char)] = &[
+        ('q', 'й'),
+        ('w', 'ц'),
+        ('e', 'у'),
+        ('r', 'к'),
+        ('t', 'е'),
+        ('y', 'н'),
+        ('u', 'г'),
+        ('i', 'ш'),
+        ('o', 'щ'),
+        ('p', 'з'),
+        ('a', 'ф'),
+        ('s', 'ы'),
+        ('d', 'в'),
+        ('f', 'а'),
+        ('g', 'п'),
+        ('h', 'р'),
+        ('j', 'о'),
+        ('k', 'л'),
+        ('l', 'д'),
+        ('z', 'я'),
+        ('x', 'ч'),
+        ('c', 'с'),
+        ('v', 'м'),
+        ('b', 'и'),
+        ('n', 'т'),
+        ('m', 'ь'),
+    ];
+    let out: String = term
+        .chars()
+        .map(|c| {
+            let lower = c.to_lowercase().next().unwrap_or(c);
+            let swapped = PAIRS
+                .iter()
+                .find(|(en, ru)| *en == lower || *ru == lower)
+                .map_or(lower, |(en, ru)| if *ru == lower { *en } else { *ru });
+            swapped
+        })
+        .collect();
+    (out != term).then_some(out)
+}
+
+/// Search variants for a query term: as typed, its phonetic reading if it is
+/// Cyrillic, and the same for the term retyped on the other keyboard layout
+fn expand_term(term: &str) -> Vec<String> {
+    let mut out = vec![term.to_string()];
+    if let Some(t) = translit(term) {
+        if !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    // A wrong-layout term becomes meaningful again once read back as Latin:
+    // «содиум» on a qwerty keyboard is cjlbev and the other way around
+    if let Some(r) = relayout(term) {
+        let candidate = translit(&r).unwrap_or(r);
+        if !out.contains(&candidate) {
+            out.push(candidate);
+        }
+    }
+    out
+}
+
+/// A candidate never gets layout variants so junk readings of the query cannot
+/// self-match junk readings of the haystack
+fn expand_candidate(hay: &str) -> Vec<String> {
+    let mut out = vec![hay.to_string()];
+    if let Some(t) = translit(hay) {
+        if !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    out
 }
 
 impl SearchQuery {
@@ -56,9 +182,14 @@ impl SearchQuery {
         let terms = text
             .split(' ')
             .filter(|t| !t.is_empty())
-            .map(str::to_string)
+            .map(expand_term)
             .collect();
-        Self { text, terms }
+        let texts = if text.is_empty() {
+            Vec::new()
+        } else {
+            expand_term(&text)
+        };
+        Self { text, texts, terms }
     }
 
     /// Safe as a cache key inputs differing only in spacing produce the same text
@@ -80,24 +211,43 @@ impl SearchQuery {
             return Some(MatchScore::NEUTRAL);
         }
 
+        // The candidate may itself be Cyrillic so it gets the same variants
         let hay = normalize_query(haystack).to_lowercase();
         if hay.is_empty() {
             return None;
         }
+        let hay_variants = expand_candidate(&hay);
 
-        if let Some(score) = score_whole(&hay, &self.text) {
-            return Some(score);
+        let mut best_whole = None;
+        for hay_v in &hay_variants {
+            for text_v in &self.texts {
+                if let Some(score) = score_whole(hay_v, text_v) {
+                    best_whole = best_whole.max(Some(score));
+                }
+            }
+        }
+        if best_whole.is_some() {
+            return best_whole;
         }
 
         // Per-word fallback lets word order differ keeps one typo from sinking
         // the query and gives the typo budget a word rather than a whole name
         let mut worst = u32::MAX;
         for term in &self.terms {
-            let best = hay
-                .split(' ')
-                .filter_map(|word| score_whole(word, term))
-                .max()
-                .or_else(|| score_whole(&hay, term))?;
+            let mut term_best = None;
+            for hay_v in &hay_variants {
+                for term_v in term {
+                    let best = hay_v
+                        .split(' ')
+                        .filter_map(|word| score_whole(word, term_v))
+                        .chain(std::iter::once(score_whole(hay_v, term_v)).filter_map(|s| s))
+                        .max();
+                    if let Some(best) = best {
+                        term_best = term_best.max(Some(best));
+                    }
+                }
+            }
+            let best = term_best?;
             worst = worst.min(best.0);
         }
         // A per-word match must never outrank the tier it matched at
@@ -297,6 +447,30 @@ mod tests {
     #[test]
     fn unrelated_names_do_not_match() {
         assert!(!SearchQuery::new("sodium").matches("Journeymap"));
+    }
+
+    #[test]
+    fn russian_queries_find_latin_names() {
+        // «содиум» phonetically reads as sodium
+        assert!(SearchQuery::new("содиум").matches("Sodium"), "содиум");
+        assert!(
+            SearchQuery::new("Шадоу").matches("Shadow factories"),
+            "Шадоу"
+        );
+    }
+
+    #[test]
+    fn wrong_layout_queries_still_match() {
+        // «содиум» typed on a qwerty keyboard produces cjlbev
+        assert!(SearchQuery::new("cjlbev").matches("Sodium"), "cjlbev");
+        // sodium typed while the layout was still Cyrillic
+        assert!(SearchQuery::new("ывщшгь").matches("Sodium"), "ывщшгь");
+    }
+
+    #[test]
+    fn translit_never_fakes_matches() {
+        assert!(!SearchQuery::new("содиум").matches("Journeymap"));
+        assert!(!SearchQuery::new("cjlbev").matches("Journeymap"));
     }
 
     #[test]
