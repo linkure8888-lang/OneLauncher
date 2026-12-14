@@ -53,3 +53,20 @@ jobs:
         # A key added to one locale only used to reach players as a raw
         # `oneclient.` string; CLAUDE.md makes this test a release gate.
         run: cargo test -p oneclient_app --lib i18n
+
+  companion:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Gradle build
+        # JAVA_HOME from setup-java drives the JDK choice; the author-machine
+        # pin was removed from gradle.properties in f8fa092d
+        run: ./gradlew.bat build --console=plain
+        working-directory: companion
