@@ -132,25 +132,38 @@ fn relayout(term: &str) -> Option<String> {
     let out: String = term
         .chars()
         .map(|c| {
-            let lower = c.to_lowercase().next().unwrap_or(c);
+            let lower = lower_of(c);
             let swapped = PAIRS
                 .iter()
                 .find(|(en, ru)| *en == lower || *ru == lower)
                 .map_or(lower, |(en, ru)| if *ru == lower { *en } else { *ru });
-            swapped
+            // The Russian letter above is one lowercase char, so case-insensitive
+            // compare against the original resolves a qwerty arrow pair to «ю» as well
+            if swapped != c {
+                lower_of(swapped)
+            } else {
+                lower
+            }
         })
         .collect();
     (out != term).then_some(out)
+}
+
+/// Lowercase equivalent of one char. A Cyrillic capital keeps its length but a
+/// Latin one may expand (`İ`), and `lower` is appended per char, so the first
+/// char of the expansion is what a per-key map can use.
+fn lower_of(c: char) -> char {
+    c.to_lowercase().next().unwrap_or(c)
 }
 
 /// Search variants for a query term: as typed, its phonetic reading if it is
 /// Cyrillic, and the same for the term retyped on the other keyboard layout
 fn expand_term(term: &str) -> Vec<String> {
     let mut out = vec![term.to_string()];
-    if let Some(t) = translit(term) {
-        if !out.contains(&t) {
-            out.push(t);
-        }
+    if let Some(t) = translit(term)
+        && !out.contains(&t)
+    {
+        out.push(t);
     }
     // A wrong-layout term becomes meaningful again once read back as Latin:
     // «содиум» on a qwerty keyboard is cjlbev and the other way around
@@ -167,10 +180,10 @@ fn expand_term(term: &str) -> Vec<String> {
 /// self-match junk readings of the haystack
 fn expand_candidate(hay: &str) -> Vec<String> {
     let mut out = vec![hay.to_string()];
-    if let Some(t) = translit(hay) {
-        if !out.contains(&t) {
-            out.push(t);
-        }
+    if let Some(t) = translit(hay)
+        && !out.contains(&t)
+    {
+        out.push(t);
     }
     out
 }
@@ -240,7 +253,7 @@ impl SearchQuery {
                     let best = hay_v
                         .split(' ')
                         .filter_map(|word| score_whole(word, term_v))
-                        .chain(std::iter::once(score_whole(hay_v, term_v)).filter_map(|s| s))
+                        .chain(score_whole(hay_v, term_v))
                         .max();
                     if let Some(best) = best {
                         term_best = term_best.max(Some(best));
@@ -274,7 +287,7 @@ fn score_whole(hay: &str, needle: &str) -> Option<MatchScore> {
         return Some(MatchScore(TIER_PREFIX + coverage(hay, needle)));
     }
     if let Some(at) = hay.find(needle) {
-        // A word-boundary hit reads as intentional mid-word is closer to coincidence
+        // A word-boundary hit reads as intentional; a mid-word hit is closer to coincidence
         let word_start = hay[..at].ends_with(' ');
         let tier = if word_start {
             TIER_WORD_PREFIX
@@ -522,5 +535,20 @@ mod tests {
         let whole = q.score("Sodium").unwrap();
         assert_eq!(q.best_score(["Fabric API", "Sodium"]), Some(whole));
         assert_eq!(q.best_score(["Fabric API", "fabric-api.jar"]), None);
+    }
+
+    #[test]
+    fn a_query_typed_in_the_wrong_register_of_the_right_layout_matches() {
+        // «Ывщшгь» is sodium typed with Shift stuck on a Cyrillic layout
+        assert!(SearchQuery::new("ывщшгь").matches("Sodium"), "ывщшгь");
+        // «Ю» is a qwerty arrow key, not a name, but the shift forms must agree
+        assert!(SearchQuery::new("Юзер").matches("Yuzer"), "Юзер");
+    }
+
+    #[test]
+    fn a_query_given_in_the_wrong_register_still_finds_the_term() {
+        // Sodium capitalised as a name still matches a lowercased candidate
+        assert!(SearchQuery::new("Sodium Extra").matches("sodium extra"));
+        assert!(SearchQuery::new("содиум").matches("Содиум"));
     }
 }
