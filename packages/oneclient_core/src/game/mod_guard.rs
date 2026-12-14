@@ -608,6 +608,27 @@ mod tests {
         detect(jars, mc, &available)
     }
 
+    /// The declared version of the mod `id` inside `jars`, as the dependency
+    /// check would see it
+    fn installed_version(jars: &[JarMeta], id: &str) -> Option<String> {
+        jars.iter()
+            .find(|jar| jar.provides_id(id))
+            .and_then(|jar| jar.version.clone())
+    }
+
+    /// One requirer asking for `>=1.10.3` next to a provider whose manifest
+    /// says `present`
+    fn requirer_against(provider: JarMeta, present: &str) -> Vec<Problem> {
+        let mut needy = jar("needy.jar", "needy", Some("1.0.0"));
+        needy.depends.push(("dep".into(), vec![">=1.10.3".into()]));
+        let jars = vec![needy, provider];
+        // The provider keeps its own id on purpose: dependencies are resolved by
+        // the id the requirer names, and `depends` in the fixture says `dep`
+        assert_eq!(installed_version(&jars, "dep").as_deref(), Some(present));
+
+        problems(&jars, "26.3")
+    }
+
     #[test]
     fn clean_folder_has_no_problems() {
         let jars = vec![
@@ -789,6 +810,70 @@ mod tests {
         assert_eq!(
             parse_wanted(">=1.0").and_then(|c| satisfied(&c, "1.0.0-beta")),
             Some(true)
+        );
+    }
+
+    #[test]
+    fn a_lying_manifest_version_is_caught_by_the_requirement_it_breaks() {
+        // The 1.10.4 OneConfig jar shipped with `"version": "1.9.4"` inside.
+        // On its own no metadata can tell that from a genuine 1.9.4 build, so
+        // the guard has to catch it through the mods that need >=1.10.
+        let lying = jar("dep.jar", "dep", Some("1.9.4"));
+
+        let found = requirer_against(lying.clone(), "1.9.4");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].reason, DisabledModReason::WrongVersion);
+        assert_eq!(found[0].target_file, "needy.jar");
+        assert_eq!(found[0].dependency.as_deref(), Some("dep"));
+        assert_eq!(found[0].wanted.as_deref(), Some(">=1.10.3"));
+        assert_eq!(found[0].present.as_deref(), Some("1.9.4"));
+
+        // A second copy is rejected as the older duplicate: the manifest version
+        // decides, and the file name claiming 1.10.4 does not outvote it. The
+        // folder holds two copies in that moment, so `!` stands for any version.
+        let mislabelled = jar(
+            "OneConfig-26.3-fabric-1.10.4.jar",
+            "oneconfig",
+            Some("1.9.4"),
+        );
+        let mut honest = jar(
+            "OneConfig-26.3-fabric-1.11.2.jar",
+            "oneconfig",
+            Some("1.11.2"),
+        );
+        honest.depends.push(("oneconfig".into(), vec!["!".into()]));
+        let found = problems(&[mislabelled, honest], "26.3");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].reason, DisabledModReason::Duplicate);
+        assert_eq!(found[0].target_file, "OneConfig-26.3-fabric-1.10.4.jar");
+    }
+
+    #[test]
+    fn a_manifest_version_that_satisfies_everything_is_not_flagged() {
+        let honest = jar("dep.jar", "dep", Some("1.10.4"));
+
+        assert!(requirer_against(honest, "1.10.4").is_empty());
+    }
+
+    #[test]
+    fn the_real_readme_manifest_of_the_mislabelled_jar_still_reads() {
+        // Same JSON shape the 1.10.4 jar carried: `version` lags the file name
+        let json = serde_json::json!({
+            "id": "oneconfig",
+            "version": "1.9.4",
+            "depends": { "minecraft": ">=1.21" }
+        });
+        let version = json
+            .pointer("/version")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|version| !version.is_empty() && !version.contains('$'));
+
+        assert_eq!(version, Some("1.9.4"));
+        assert_eq!(
+            split_version(version.unwrap()),
+            Some(vec![1, 9, 4]),
+            "a plain three-part version must parse or the guard leaves it alone"
         );
     }
 }
