@@ -95,3 +95,10 @@ uuid.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc.workspace = true
+
+# The always-on panic hook shows a dialog; the launcher has no console there.
+[target.'cfg(windows)'.dependencies]
+windows = {version = "=0.62.2", features = [
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+]}

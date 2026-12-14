@@ -82,6 +82,9 @@ fn install_panic_flush() {
     let capture = panic::take_hook();
 
     panic::set_hook(Box::new(move |info| {
+        // The always-on hook installed by `panic_report` is already inside
+        // `capture`; keeping it there means a panic is logged and shown even
+        // when sending this event fails.
         capture(info);
 
         if let Some(client) = sentry::Hub::current().client() {

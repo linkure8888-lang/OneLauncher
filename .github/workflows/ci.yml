@@ -32,6 +32,9 @@ jobs:
       - name: Clippy (fork-relevant crates)
         run: cargo clippy -p oneclient_auth -p oneclient_common -p oneclient_core --all-targets
 
+      - name: Clippy (launcher app)
+        run: cargo clippy -p oneclient_app --all-targets
+
       - name: Tests (auth)
         run: cargo test -p oneclient_auth
 
@@ -45,3 +48,8 @@ jobs:
 
       - name: App check
         run: cargo check -p oneclient_app
+
+      - name: Translations
+        # A key added to one locale only used to reach players as a raw
+        # `oneclient.` string; CLAUDE.md makes this test a release gate.
+        run: cargo test -p oneclient_app --lib i18n

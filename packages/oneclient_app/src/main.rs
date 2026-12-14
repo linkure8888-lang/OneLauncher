@@ -18,6 +18,12 @@ use oneclient_app::{
 use std::cell::Cell;
 use tokio::runtime::Builder;
 
+/// Runs before the launcher window exists, so a `.expect` below reaches the
+/// log and the player instead of leaving an empty log file.
+fn install_panic_report() {
+    oneclient_core::panic_report::install();
+}
+
 struct OneClientApp {
     needs_location: bool,
     start_maximized: bool,
@@ -141,6 +147,8 @@ impl App for OneClientApp {
 }
 
 fn main() {
+    install_panic_report();
+
     let cli = cli::parse();
 
     let portable = oneclient_app::portable::init(cli.portable);
