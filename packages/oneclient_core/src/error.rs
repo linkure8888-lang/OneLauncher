@@ -82,6 +82,15 @@ pub enum LauncherError {
 
     #[error("minecraft: {0}")]
     Minecraft(String),
+
+    #[error("the game is running, close it before changing mods")]
+    CompanionGameRunning,
+
+    #[error("the downloaded file is not the companion mod")]
+    CompanionNotAMod,
+
+    #[error("could not install the companion: {reason}")]
+    CompanionInstall { reason: String },
 }
 
 impl LauncherError {
@@ -147,6 +156,8 @@ impl SentryExclusion for LauncherError {
             LauncherError::IoError(e) => e.is_sentry_excluded(),
             LauncherError::RequestError(e) => e.is_transient(),
             LauncherError::JavaError(e) => e.is_transient(),
+            // The player closed the game (or did not) — not a launcher bug
+            LauncherError::CompanionGameRunning => true,
             _ => false,
         }
     }
