@@ -371,30 +371,65 @@ fn command_patch(value: &str) -> Patch<String> {
 }
 
 fn resolution_field(width: State<String>, height: State<String>) -> impl IntoElement {
+    // 1440×1080 is the classic 4:3 stretched pick: with GPU panel scaling it
+    // fills a 16:9 monitor edge-to-edge and often wins a few extra FPS.
+    const PRESETS: &[(&str, &str, &str)] = &[
+        ("854", "480", "854×480"),
+        ("1280", "720", "1280×720"),
+        ("1440", "1080", "1440×1080"),
+        ("1920", "1080", "1920×1080"),
+    ];
+    let chips = PRESETS.iter().map(|(w, h, label)| {
+        let (mut set_w, mut set_h) = (width, height);
+        let mut chip = crate::components::Button::new().small();
+        chip = if *width.read() == *w && *height.read() == *h {
+            chip.primary()
+        } else {
+            chip.ghost()
+        };
+        chip.on_press(move |_| {
+            set_w.set((*w).to_string());
+            set_h.set((*h).to_string());
+        })
+        .text(*label)
+        .into_element()
+    });
+
     rect()
-        .horizontal()
-        .cross_align(Alignment::Center)
+        .vertical()
         .spacing(8.)
         .child(
-            TextInput::new(width)
-                .placeholder("854")
-                .on_validate(validate_number)
-                .text_align(TextAlign::Center)
-                .width(Size::px(70.))
-                .text_align(TextAlign::Center),
+            rect()
+                .horizontal()
+                .cross_align(Alignment::Center)
+                .spacing(8.)
+                .child(
+                    TextInput::new(width)
+                        .placeholder("854")
+                        .on_validate(validate_number)
+                        .text_align(TextAlign::Center)
+                        .width(Size::px(70.)),
+                )
+                .child(
+                    Icon::new(IconType::X)
+                        .size(14.)
+                        .color(colors::fg_secondary()),
+                )
+                .child(
+                    TextInput::new(height)
+                        .placeholder("480")
+                        .on_validate(validate_number)
+                        .text_align(TextAlign::Center)
+                        .width(Size::px(70.)),
+                )
+                .into_element(),
         )
         .child(
-            Icon::new(IconType::X)
-                .size(14.)
-                .color(colors::fg_secondary()),
-        )
-        .child(
-            TextInput::new(height)
-                .placeholder("480")
-                .on_validate(validate_number)
-                .text_align(TextAlign::Center)
-                .width(Size::px(70.))
-                .text_align(TextAlign::Center),
+            rect()
+                .horizontal()
+                .spacing(6.)
+                .children(chips)
+                .into_element(),
         )
         .into_element()
 }
