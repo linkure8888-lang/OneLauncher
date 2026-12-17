@@ -27,7 +27,7 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
 | Portable mode | done | `--portable` / `-p`, `portable.txt` marker, `RemixClient-data` next to the exe, separate IPC |
 | World backups | done | Auto before launch (changed worlds only, retention 5), manual backup + restore from Worlds → right-click → Backups… |
 | Offline skins/capes | done (needs in-game test) | Local HTTP texture server + `--userProperties`, shared dialog in Accounts and Wardrobe |
-| Branch / commits | done | Work lives on `remix/offline-and-rebrand`; `ce9849e7` features, `8e2a73d1` review fixes |
+| Branch / commits | done | Everything lives on `main` (the old `remix/offline-and-rebrand` branch is gone) |
 | Crash autopsy | done | Localized cause cards (RAM, Java/bitness, config, resource pack, mods, GPU driver) with one working fix button; suspected mods get a one-click **Disable** button |
 | Discord RPC | done | App ID `1569698419491217500`; Discord desktop must be running; large image optional |
 | Russian | done | `lang/ru_RU.json`, 100% of keys; machine-translated + curated, proofreading welcome |
@@ -36,7 +36,7 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
 | MSI / release | **v2.12.0 published** | Tag pushed 2026-11-24 evening, workflow Release builds assets; old releases (v2.10.0…v2.11.5) deleted via API, only the actual one remains |
 | Hardware auto-tune | done | First launch of a cluster writes the hardware preset into `options.txt` automatically (only while the file does not exist yet); button in settings stays |
 | First-run wizard | done | 4-step rail: Language preview → Skin/offline account → Hardware preset → Ready/Play; gates (Location, Terms, Migration) stay before it; Bundles/Appearance are optional detours; skip never blocks the launcher |
-| CI / GitHub Actions | todo | fmt, clippy, tests, MSI, release signing |
+| CI / GitHub Actions | done | ci.yml: fmt-check, clippy (common/core/app), tests, i18n gate, companion gradle job; release.yml on tags |
 | Code signing (Authenticode) | skipped | User chose to skip; SmartScreen will warn |
 | ToS / Privacy | done | Bundled `assets/legal/{terms,privacy}.md` compiled into the binary (`TERMS_VERSION`/`PRIVACY_VERSION`), no network, no Polyfrost text. Repo copies in `docs/` |
 | Sentry | disabled | No DSN by default; `REMIXCLIENT_SENTRY_DSN` enables it |
@@ -333,7 +333,7 @@ next steps. Update it whenever a feature lands or a placeholder is replaced.
   removal, then emits GameEvent::ModsAutoDisabled -> app localized toast (oneclient.events.mods_disabled.*).
 - Conservative: unparseable metadata skipped, cascade re-detection 5 rounds, cap 10 disables per launch.
 - Released v2.12.7 (tag pushed, workflow 47852842905): onboarding + crash self-service + mod guard.
-- User gave broad delegation ("устал, занимаюсь шахматами"): act without asking now.
+- User gave broad delegation ("устал, занимаюсь шахматами"): act without asking — BUT screen-switching (remixdesk switch) and release.yml edits still need an explicit go, and destructive git ops stay forbidden.
 
 ### Hidden desktop rig remixdesk.ps1 (2026-12-12, boss idea)
 - Boss found the Win32 CreateDesktop trick: separate kernel-level desktop, 0 MB, own input queue.
@@ -600,8 +600,36 @@ Findings:
 - Is a separate Windows Sandbox/VM acceptable for QA, or should QA use portable mode + UI automation in the current session?
 - Should the fork keep Polyfrost content services long-term or move to self-hosted endpoints?
 
+## Feature theft sprint (2026-12-17)
+
+Two-agent mode: architect (this thread) + DeepSeek v4.1-flash subagent (`mcp:894c7981-f891-4829-ae10-bff906373f3f`,
+direct messages via deepai_thread_send mode=queue). Dossier: `docs/feature-theft/README.md` (16 items +
+do-not-reinvent: good free Modrinth mod beats own code; fair-play filter first).
+
+- **№3 Companion auto-install shipped**: core `download_verified`→SHA-256→temp→manifest version→atomic replace
+  (9 tests); UI moved to own left-nav page «Компаньон» (`/app/settings/companion`, boot route `--settings-companion`).
+- **resolve_cluster fallback** (DeepSeek, real bug): settings page had no active cluster and lied "not installed";
+  now falls back to most recently played cluster for both status and install.
+- **№2 partial**: «Проверить обновления» button in mods toolbar (`views.rs`) → existing `check_cluster_updates`
+  → per-row Update/Skip popup. Remaining: filter selected packages in `apply_bundle_updates` + checkbox panel.
+- **Resolution presets**: chips 854×480 / 1280×720 / **1440×1080 stretched** / 1920×1080 under the resolution
+  fields (`settings/minecraft.rs`) — boss request; game gets them as `--width/--height` placeholders.
+- **Boot routes**: `--settings-minecraft`, `--settings-companion`, generic `--route=<path>` (DeepSeek; parse verified
+  by test — from_str works, early 404s were two agents fighting over one hidden desk, not a bug).
+- **Clear Water (Pulse set, first slice) shipped** (DeepSeek, reviewed): `effects/RemixEffects.java` (volatile flags),
+  `WaterFogMixin` on public `FogRenderer.setupFog` RETURN cancellable, water-only (`FogType.WATER` check),
+  +64 blocks, default OFF, `required:false`; launcher writes `clearWater` into mod's `config/remix-companion.json`
+  read-modify-write (keeps player keys; broken config moved to `.json.broken`, not overwritten); toggle on the
+  Companion page, optimistic, hint "next game launch"; 6 core tests, 8 i18n keys both langs.
+- **Mistakes caught in review**: dead `reportMixinState` (a failed mixin can't report itself) — removed; comment
+  promised "renamed aside" while code overwrote — fixed to actually rename.
+- Desk etiquette: agents announce «занял стол» before using the hidden desk; taskkill of a shared tree kills the
+  other agent's instances too. Freya performance metrics already in logs (`freya::metrics::performance`, RUST_LOG
+  wins over UI_FLOOD_TARGETS) — profiling baseline needs zero code.
+
 ## Next steps
 
+1. Verify Clear Water in-game (boss plays), then fire + weather as the second effects slice.
 1. Collect the three research reports (HUD, QA sandbox, competitive features).
 2. Integrate the user's AI icon and regenerate the launcher icon set.
 3. Create the GitHub repository, CI, signed release, MSI.
@@ -755,3 +783,27 @@ jade, mousetweaks, betterf3, nochatreports, xaeros-minimap, xaeros-world-map, je
   https://t.me/remixclient_ru via platform::open_url. i18n keys added symmetric, tests pass,
   cargo check OK. Reason: user asked where cosmetics went (fork never had Polyfrost cosmetics
   backend; placeholders make the roadmap visible). Future cosmetics = donation-allowed area.
+
+### 2026-12-13 — Отдельный сетап ИИ-инструментов на D: (не часть лаунчера)
+- По просьбе игрока установил на D: (не в репо):
+  - **F5-TTS + русская модель** (Misha24-10 v4_winter, 1.28 ГБ) — клон голоса RU/EN.
+    Окно озвучки: `D:\F5-TTS\start.bat` → http://127.0.0.1:7860. Русская модель:
+    `D:\F5-TTS\models\model_v4.safetensors` + `vocab.txt` (в UI: Custom Model Setup).
+    Готовый пресет русского голоса: `D:\F5-TTS\voices\preset_ru.wav`.
+    venv с torch-cu124 (RTX 2060 6GB, OptiX), HF-кеш перенаправлен на D: (HF_HOME).
+  - **Blender 5.3.1** portable: `D:\Blender\blender.exe`. Тестовая 3D-сцена-видео:
+    `D:\render\scene.py` → `D:\render\planet.mp4` (90 кадров, OptiX, ~2 мин).
+- Выбор видеогенератора: агентские фреймворки (Remotion/Motion Canvas) отвергнуты
+  исследованием agentic-animation-study; Blender — «комбайн». Облачный вариант
+  (Veo/Seedance через агрегатор Pixazo) игроку предложен, решение не принято.
+- Обновление 2026-12-13: игрок скачал себе **Voice Studio** и использует её для озвучки
+  («лучше намного»). F5-TTS-сетап НЕ удалять — оставлен как запасной. Blender и D:\render
+  остаются в силе.
+
+### 2026-12-14 — team session: fuzzy search + stability (architect + DeepSeek v4.1-flash)
+- **Fuzzy search shipped** (`975cc043`, `b5d87022`): search.rs got Cyrillic translit («содиум»→Sodium, «шадоу»→Shadow) and wrong-layout swap («cjlbev», «ывщшгь»→Sodium); relayout lowercases (DeepSeek caught the case bug, his fix kept); «ю»↔backslash added. Wired into worlds/datapacks/instance picker; logs/console stay exact-match. 15 tests.
+- **Panic hook** (DeepSeek, reviewed `413d6fc2`): panic_report.rs — always-on hook, tracing → daily log + MessageBoxW dialog with log path; Sentry wraps outside when DSN set.
+- **CI extended** (DeepSeek, `413d6fc2`/`4a8d07d7`): clippy for app, i18n gate, companion gradle job. gradle.properties author-path pin REMOVED (`f8fa092d`) — JAVA_HOME drives it.
+- **mod_guard tests** (DeepSeek, `aaa214d0`): mislabelled manifest caught via requirement break + duplicate; guard never trusts file names. core 423/423.
+- **remixdesk lessons** (ERRORS.md E-21..E-23): Minecraft 26.3 Vulkan dies on desk switch/minimize («swapchain out of date») — game E2E needs one active-desk session; GLFW ignores PostMessage keys; Freya launcher can be SHOT on the hidden desk but not driven (PostMessage mouse ignored too). switch/switchback locked behind REMIXDESK_ALLOW_SWITCH=1.
+- **Pending**: boss word on release.yml (attach remix-companion.jar), GitHub Actions disabled on repo (new pushes create no runs — boss must re-enable), promo video + blender teaser on hold until «стабильное», companion auto-install planned (cluster mods/, fixed name remix-companion.jar, SHA-256, version compared from temp-jar manifest, download_verified, no guard bypass).
