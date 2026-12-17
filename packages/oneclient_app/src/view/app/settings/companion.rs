@@ -132,34 +132,49 @@ impl Component for SettingsCompanion {
 
 /// Reads the installed version, remembering why it could not be read so the row
 /// can say "not installed" instead of showing a stale value.
+///
+/// Settings pages have no cluster of their own: the active id stays empty until
+/// the player picks an instance on Home. Falling back to the most recently
+/// played one keeps the page honest instead of claiming "not installed" while
+/// the jar sits in the instance the player actually uses.
 async fn installed_version(cluster_id: Option<i64>) -> CompanionState {
-    let Some(cluster_id) = cluster_id else {
-        return CompanionState::NotInstalled;
-    };
     let Ok(state) = crate::launcher::state() else {
         return CompanionState::NotInstalled;
     };
-    let Ok(cluster) = state.clusters.get(cluster_id).await else {
+    let Some(cluster) = resolve_cluster(&state, cluster_id).await else {
         return CompanionState::NotInstalled;
     };
 
     oneclient_core::game::companion::state(&cluster).await
 }
 
+/// The instance this page acts on: the active one when there is one, otherwise
+/// the most recently played, which is the same choice Home makes.
+async fn resolve_cluster(
+    state: &std::sync::Arc<oneclient_core::LauncherState>,
+    cluster_id: Option<i64>,
+) -> Option<oneclient_core::Cluster> {
+    if let Some(cluster_id) = cluster_id
+        && let Ok(cluster) = state.clusters.get(cluster_id).await
+    {
+        return Some(cluster);
+    }
+
+    let clusters = state.clusters.list().await.ok()?;
+    clusters
+        .into_iter()
+        .max_by_key(|cluster| (cluster.last_played, cluster.id))
+}
+
 /// Installs the newest release and reports why it was refused. The game check
 /// lives here and not only in the core so the player reads it as a normal
 /// message rather than a download failure.
 async fn install(cluster_id: Option<i64>) -> Result<InstallOutcome, String> {
-    let Some(cluster_id) = cluster_id else {
-        return Err(t("oneclient.settings.companion.no_cluster").to_string());
-    };
     let state = crate::launcher::state().map_err(|err| err.to_string())?;
-    let running = oneclient_core::game::is_running(&state, cluster_id);
-    let cluster = state
-        .clusters
-        .get(cluster_id)
+    let cluster = resolve_cluster(&state, cluster_id)
         .await
-        .map_err(|err| err.to_string())?;
+        .ok_or_else(|| t("oneclient.settings.companion.no_cluster").to_string())?;
+    let running = oneclient_core::game::is_running(&state, cluster.id);
 
     oneclient_core::game::companion::install(&state.services, &cluster, running)
         .await
