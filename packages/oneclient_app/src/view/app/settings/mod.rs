@@ -2,6 +2,7 @@ mod accounts;
 mod appearance;
 
 mod apis;
+mod companion;
 mod developer;
 mod help;
 mod java;
@@ -17,6 +18,7 @@ pub use accounts::SettingsAccounts;
 pub use apis::SettingsApis;
 pub use appearance::SettingsAppearance;
 pub(crate) use appearance::theme_cards;
+pub use companion::SettingsCompanion;
 pub use developer::SettingsDeveloper;
 pub use help::SettingsHelp;
 pub use java::SettingsJava;

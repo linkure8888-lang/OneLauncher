@@ -389,6 +389,7 @@ pub(super) fn toolbar_bar(
     noun_plural: &'static str,
     export: Vec<PackageEntry>,
     header: Option<String>,
+    update_count: usize,
 ) -> impl IntoElement {
     let local_tab = matches!(tabs.get(active_idx), Some(Tab::Local));
 
@@ -449,6 +450,10 @@ pub(super) fn toolbar_bar(
             noun_plural,
             move || package_list_text(&export, content_type, header.as_deref()),
         ));
+    }
+    if update_count > 0 {
+        controls
+            .push(check_updates_button(dispatch.clone(), cluster_id, update_count).into_element());
     }
     controls.push(
         Button::new()
@@ -805,6 +810,29 @@ fn browse_button(cluster_id: i64, package_type: &'static str) -> impl IntoElemen
         .on_press(move |_| open_browser(cluster_id, package_type))
         .child(Icon::new(IconType::SearchMd).size(14.))
         .text(t("oneclient.cluster.package_manager.browse_content"))
+}
+
+/// Manual «check for updates» entry: the check opens the per-package prompt
+/// where the player picks which updates to apply, so one click is all it takes
+/// to reach the checkbox list
+fn check_updates_button(
+    dispatch: Actions,
+    cluster_id: i64,
+    update_count: usize,
+) -> impl IntoElement {
+    Button::new()
+        .height(Size::px(34.))
+        .font_size(text_size(12.))
+        .on_press(move |_| dispatch.check_cluster_updates(cluster_id))
+        .child(Icon::new(IconType::DownloadCloud02).size(15.))
+        .text(if update_count > 0 {
+            tf(
+                "oneclient.cluster.package_manager.check_updates_count",
+                &[&update_count.to_string()],
+            )
+        } else {
+            t("oneclient.cluster.package_manager.check_updates").to_string()
+        })
 }
 
 #[derive(Clone, PartialEq)]

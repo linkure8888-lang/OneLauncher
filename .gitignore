@@ -36,3 +36,6 @@ design/mockup-*.html
 *-token*.txt
 Backup-codes*.txt
 tools/jarfix/
+
+# Локальный тестовый сервер и запись (не часть лаунчера)
+/RemixServer/

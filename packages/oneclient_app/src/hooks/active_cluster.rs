@@ -48,6 +48,19 @@ pub fn use_start_maximized() -> bool {
     consume_root_context::<StartMaximizedState>().0
 }
 
+/// Whether start-up should land on Settings → Minecraft instead of Home. Only
+/// the `--settings-minecraft` flag sets it, which the automation desk passes.
+#[derive(Clone, Copy)]
+pub struct BootRouteState(pub bool);
+
+pub fn use_provide_boot_route(settings_minecraft: bool) {
+    use_provide_root_context(move || BootRouteState(settings_minecraft));
+}
+
+pub fn use_boot_route() -> bool {
+    consume_root_context::<BootRouteState>().0
+}
+
 pub const BROWSER_COMPAT_DEFAULT: bool = true;
 
 #[derive(Clone)]

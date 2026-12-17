@@ -11,9 +11,9 @@ use oneclient_app::{
     Actions, ConfirmLinkOverlay, DisableConfirmState, DisableDependentsOverlay,
     EssentialConfirmOverlay, EssentialGuardState, EventPump, LinkConfirmState, StartMaximizedState,
     cli, constants, events, microsoft_java, platform, router, theme, translations,
-    use_provide_actions, use_provide_disable_confirm, use_provide_essential_guard,
-    use_provide_link_confirm, use_provide_start_maximized, use_provide_station,
-    use_settings_snapshot,
+    use_provide_actions, use_provide_boot_route, use_provide_disable_confirm,
+    use_provide_essential_guard, use_provide_link_confirm, use_provide_start_maximized,
+    use_provide_station, use_settings_snapshot,
 };
 use std::cell::Cell;
 use tokio::runtime::Builder;
@@ -29,6 +29,9 @@ struct OneClientApp {
     start_maximized: bool,
     boot_launch: Cell<Option<String>>,
     boot_share: Cell<Option<String>>,
+    /// Automation desk entry point: Settings → Minecraft, so a page can be
+    /// screenshotted without driving the hidden desk with the mouse.
+    boot_settings_minecraft: bool,
 }
 
 impl App for OneClientApp {
@@ -105,6 +108,7 @@ impl App for OneClientApp {
         use_provide_essential_guard(EssentialGuardState(essential_guard));
 
         use_provide_start_maximized(StartMaximizedState(self.start_maximized));
+        use_provide_boot_route(self.boot_settings_minecraft);
 
         let mut palette_revision = use_state(|| 0u32);
         theme::colors::bind_revision(palette_revision);
@@ -258,6 +262,7 @@ fn main() {
         start_maximized,
         boot_launch: Cell::new(cli.launch.clone()),
         boot_share: Cell::new(cli.share.clone()),
+        boot_settings_minecraft: cli.settings_minecraft,
     })
     .with_title(constants::WINDOW_TITLE)
     .with_app_id(constants::WINDOW_APP_ID)

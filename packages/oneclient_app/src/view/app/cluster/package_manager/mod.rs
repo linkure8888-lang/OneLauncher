@@ -938,6 +938,7 @@ impl Component for PackageManager {
                 noun_plural,
                 export_rows(&items, hidden),
                 cluster.as_ref().map(list_header),
+                items.iter().filter(|p| p.update_available).count(),
             ))
             .child(
                 ContentBox::new(

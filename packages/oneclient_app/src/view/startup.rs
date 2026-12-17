@@ -5,7 +5,7 @@ use crate::Route;
 use crate::components::{Button, progress_track};
 use crate::hooks::use_dispatch;
 use crate::hooks::{
-    terms_document, terms_is_loading, use_launcher, use_notifications_snapshot,
+    terms_document, terms_is_loading, use_boot_route, use_launcher, use_notifications_snapshot,
     use_settings_snapshot, use_splash, use_terms,
 };
 use crate::i18n::{t, tf};
@@ -109,6 +109,10 @@ impl Component for Startup {
                 Route::Home {}
             } else if stale {
                 Route::OnboardingTerms {}
+            } else if use_boot_route() {
+                // The hidden desk cannot be driven by the mouse, so the flag
+                // lands straight on the page a screenshot is taken of
+                Route::SettingsMinecraft {}
             } else {
                 Route::Home {}
             };
