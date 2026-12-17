@@ -11,9 +11,7 @@ use crate::components::{
 use crate::hooks::{use_dispatch, use_settings_snapshot};
 use crate::i18n::t;
 use crate::theme::colors;
-use crate::view::app::settings::{
-    SettingsCompanion, resettable, resettable_all, section_header, settings_row,
-};
+use crate::view::app::settings::{resettable, resettable_all, section_header, settings_row};
 
 #[derive(PartialEq)]
 pub struct SettingsMinecraft;
@@ -270,11 +268,7 @@ impl Component for SettingsMinecraft {
             ))
         };
 
-        // The companion is a per-cluster mod, so it belongs next to the other
-        // things this page writes into a single instance rather than on a tab
-        // of its own
-        page.child(SettingsCompanion {}.into_element())
-            .into_element()
+        page.into_element()
     }
 }
 

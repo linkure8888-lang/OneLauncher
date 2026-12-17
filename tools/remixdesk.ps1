@@ -374,6 +374,28 @@ switch ($Command) {
         }
     }
 
+    'scroll' {
+        # vertical wheel over a window on the hidden desk; PostMessage-based
+        $h = [IntPtr][long]$Args[0]
+        $amount = if ($Args.Count -gt 1) { [int]$Args[1] } else { -400 }
+        $pos = [IntPtr]((400 -shl 16) -bor (600 -band 0xFFFF))
+        for ($i = 0; $i -lt [Math]::Abs([int]($amount / 120)); $i++) {
+            $delta = if ($amount -lt 0) { -120 } else { 120 }
+            [Desk]::PostMessage($h, 0x020A, [IntPtr]($delta -shl 16), $pos) | Out-Null
+            Start-Sleep -Milliseconds 60
+        }
+        Write-Output 'scrolled'
+    }
+
+    'tall' {
+        # grow the window beyond the screen so PrintWindow captures all content
+        $h = [IntPtr][long]$Args[0]
+        $hgt = if ($Args.Count -gt 1) { [int]$Args[1] } else { 2400 }
+        Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class WP { [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int hgt, uint flags); }' -ErrorAction SilentlyContinue | Out-Null
+        [WP]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 1200, $hgt, 0x0002 -bor 0x0004) | Out-Null
+        Write-Output "resized to 1200x$hgt"
+    }
+
     'show' {
         # SW_RESTORE = 9 for a window on the hidden desk by handle
         $h = [IntPtr][long]$Args[0]

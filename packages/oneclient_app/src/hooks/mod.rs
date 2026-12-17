@@ -17,7 +17,7 @@ pub use selection::{Selection, use_selection};
 pub use view_state::{PersistedView, use_view_state};
 
 pub use active_cluster::{
-    ActiveClusterState, BROWSER_COMPAT_DEFAULT, BootRouteState, BrowserCompatState,
+    ActiveClusterState, BROWSER_COMPAT_DEFAULT, BootRoute, BootRouteState, BrowserCompatState,
     BrowserStateStore, BrowserTypeState, BrowserUiState, DataPackWorldState, DisableConfirmState,
     EssentialGuardKind, EssentialGuardState, Guarded, LinkConfirmState, OnboardingSelectionState,
     PendingEssential, SplashState, StartMaximizedState, use_active_cluster_id, use_boot_route,

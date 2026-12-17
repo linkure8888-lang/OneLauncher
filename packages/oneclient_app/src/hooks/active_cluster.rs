@@ -48,16 +48,24 @@ pub fn use_start_maximized() -> bool {
     consume_root_context::<StartMaximizedState>().0
 }
 
-/// Whether start-up should land on Settings → Minecraft instead of Home. Only
-/// the `--settings-minecraft` flag sets it, which the automation desk passes.
-#[derive(Clone, Copy)]
-pub struct BootRouteState(pub bool);
-
-pub fn use_provide_boot_route(settings_minecraft: bool) {
-    use_provide_root_context(move || BootRouteState(settings_minecraft));
+/// Which page start-up should land on instead of Home. Set only by the
+/// `--settings-*` flags the automation desk passes to reach a page the
+/// mouse cannot be driven to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BootRoute {
+    Home,
+    SettingsMinecraft,
+    SettingsCompanion,
 }
 
-pub fn use_boot_route() -> bool {
+#[derive(Clone, Copy)]
+pub struct BootRouteState(pub BootRoute);
+
+pub fn use_provide_boot_route(route: BootRoute) {
+    use_provide_root_context(move || BootRouteState(route));
+}
+
+pub fn use_boot_route() -> BootRoute {
     consume_root_context::<BootRouteState>().0
 }
 

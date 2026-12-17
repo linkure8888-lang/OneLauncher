@@ -9,6 +9,9 @@ use crate::theme::{colors, text_size};
 
 /// Optional companion mod: the launcher only touches the network once the
 /// player presses the button, never on its own.
+///
+/// A page of its own rather than a row inside Settings → Minecraft: that page
+/// is long, and this one fits on a single screen without scrolling.
 #[derive(PartialEq)]
 pub struct SettingsCompanion;
 
@@ -68,72 +71,59 @@ impl Component for SettingsCompanion {
                 IconType::Rocket02,
                 title,
                 description,
-                rect()
-                    .horizontal()
-                    .spacing(8.)
-                    .cross_align(Alignment::Center)
-                    .child(
-                        Button::new()
-                            .primary()
-                            .small()
-                            .enabled(!installing)
-                            .on_press(move |_| {
-                                if *busy.read() {
-                                    return;
+                Button::new()
+                    .primary()
+                    .small()
+                    .enabled(!installing)
+                    .on_press(move |_| {
+                        if *busy.read() {
+                            return;
+                        }
+                        busy.set(true);
+                        let dispatch = install_dispatch.clone();
+                        let mut busy = busy;
+                        let mut status = status;
+                        let cluster_id = *cluster_id.read();
+                        spawn(async move {
+                            let outcome = install(cluster_id).await;
+                            busy.set(false);
+                            match outcome {
+                                Ok(InstallOutcome::AlreadyCurrent { .. }) => {
+                                    dispatch
+                                        .notify(t("oneclient.settings.companion.up_to_date"))
+                                        .send();
                                 }
-                                busy.set(true);
-                                let dispatch = install_dispatch.clone();
-                                let mut busy = busy;
-                                let mut status = status;
-                                let cluster_id = *cluster_id.read();
-                                spawn(async move {
-                                    let outcome = install(cluster_id).await;
-                                    busy.set(false);
-                                    match outcome {
-                                        Ok(InstallOutcome::AlreadyCurrent { .. }) => {
-                                            dispatch
-                                                .notify(t("oneclient.settings.companion.up_to_date"))
-                                                .send();
-                                        }
-                                        Ok(InstallOutcome::Installed { version }) => {
-                                            let body = version.map_or_else(
-                                                || {
-                                                    t("oneclient.settings.companion.installed")
-                                                        .to_string()
-                                                },
-                                                |version| {
-                                                    tf(
-                                                        "oneclient.settings.companion.installed_version",
-                                                        &[&version],
-                                                    )
-                                                },
-                                            );
-                                            dispatch
-                                                .notify(t(
-                                                    "oneclient.settings.companion.install_success",
-                                                ))
-                                                .body(body)
-                                                .send();
-                                        }
-                                        Err(err) => {
-                                            dispatch
-                                                .notify(t(
-                                                    "oneclient.settings.companion.install_failed",
-                                                ))
-                                                .body(err)
-                                                .error()
-                                                .send();
-                                        }
-                                    }
-                                    status.set(Some(installed_version(cluster_id).await));
-                                });
-                            })
-                            .child(
-                                label()
-                                    .text(button_label)
-                                    .font_size(text_size(13.))
-                                    .color(colors::fg_primary()),
-                            ),
+                                Ok(InstallOutcome::Installed { version }) => {
+                                    let body = version.map_or_else(
+                                        || t("oneclient.settings.companion.installed").to_string(),
+                                        |version| {
+                                            tf(
+                                                "oneclient.settings.companion.installed_version",
+                                                &[&version],
+                                            )
+                                        },
+                                    );
+                                    dispatch
+                                        .notify(t("oneclient.settings.companion.install_success"))
+                                        .body(body)
+                                        .send();
+                                }
+                                Err(err) => {
+                                    dispatch
+                                        .notify(t("oneclient.settings.companion.install_failed"))
+                                        .body(err)
+                                        .error()
+                                        .send();
+                                }
+                            }
+                            status.set(Some(installed_version(cluster_id).await));
+                        });
+                    })
+                    .child(
+                        label()
+                            .text(button_label)
+                            .font_size(text_size(13.))
+                            .color(colors::fg_primary()),
                     ),
             ))
             .into_element()

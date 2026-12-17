@@ -32,6 +32,7 @@ struct OneClientApp {
     /// Automation desk entry point: Settings → Minecraft, so a page can be
     /// screenshotted without driving the hidden desk with the mouse.
     boot_settings_minecraft: bool,
+    boot_settings_companion: bool,
 }
 
 impl App for OneClientApp {
@@ -108,7 +109,13 @@ impl App for OneClientApp {
         use_provide_essential_guard(EssentialGuardState(essential_guard));
 
         use_provide_start_maximized(StartMaximizedState(self.start_maximized));
-        use_provide_boot_route(self.boot_settings_minecraft);
+        use_provide_boot_route(if self.boot_settings_companion {
+            oneclient_app::hooks::BootRoute::SettingsCompanion
+        } else if self.boot_settings_minecraft {
+            oneclient_app::hooks::BootRoute::SettingsMinecraft
+        } else {
+            oneclient_app::hooks::BootRoute::Home
+        });
 
         let mut palette_revision = use_state(|| 0u32);
         theme::colors::bind_revision(palette_revision);
@@ -263,6 +270,7 @@ fn main() {
         boot_launch: Cell::new(cli.launch.clone()),
         boot_share: Cell::new(cli.share.clone()),
         boot_settings_minecraft: cli.settings_minecraft,
+        boot_settings_companion: cli.settings_companion,
     })
     .with_title(constants::WINDOW_TITLE)
     .with_app_id(constants::WINDOW_APP_ID)

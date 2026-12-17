@@ -109,12 +109,15 @@ impl Component for Startup {
                 Route::Home {}
             } else if stale {
                 Route::OnboardingTerms {}
-            } else if use_boot_route() {
-                // The hidden desk cannot be driven by the mouse, so the flag
-                // lands straight on the page a screenshot is taken of
-                Route::SettingsMinecraft {}
             } else {
-                Route::Home {}
+                // The hidden desk cannot be driven by the mouse, so a
+                // `--settings-*` flag lands straight on the page a screenshot
+                // is taken of
+                match use_boot_route() {
+                    crate::hooks::BootRoute::SettingsMinecraft => Route::SettingsMinecraft {},
+                    crate::hooks::BootRoute::SettingsCompanion => Route::SettingsCompanion {},
+                    crate::hooks::BootRoute::Home => Route::Home {},
+                }
             };
 
             let heading_to_onboarding = matches!(destination, Route::OnboardingWelcome { .. });

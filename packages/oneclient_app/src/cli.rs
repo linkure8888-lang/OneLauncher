@@ -6,6 +6,8 @@ pub struct Cli {
     /// Opens Settings → Minecraft on start. Used by the automation desk to
     /// reach a page without driving the mouse.
     pub settings_minecraft: bool,
+    /// Opens Settings → Companion on start, same desk purpose as above.
+    pub settings_companion: bool,
 }
 
 impl Cli {
@@ -20,6 +22,8 @@ impl Cli {
                 cli.launch = args.next().and_then(non_empty);
             } else if arg == "--settings-minecraft" {
                 cli.settings_minecraft = true;
+            } else if arg == "--settings-companion" {
+                cli.settings_companion = true;
             } else if arg == "--portable" || arg == "-p" {
                 cli.portable = true;
             } else if let Some(value) = arg.strip_prefix("--share=") {

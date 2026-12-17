@@ -23,6 +23,7 @@ fn is_sidebar_route(route: &Route) -> bool {
         Route::SettingsAppearance {}
             | Route::SettingsThemeEditor {}
             | Route::SettingsMinecraft {}
+            | Route::SettingsCompanion {}
             | Route::SettingsAccounts {}
             | Route::SettingsLauncher {}
             | Route::SettingsJava {}

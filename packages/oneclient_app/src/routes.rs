@@ -18,9 +18,9 @@ use crate::view::{
             ClusterSettings, ClusterShaders, ClusterTextures, ClusterWorlds, ProcessLogs,
         },
         settings::{
-            SettingsAccounts, SettingsApis, SettingsAppearance, SettingsDeveloper, SettingsHelp,
-            SettingsJava, SettingsLanguage, SettingsLauncher, SettingsMinecraft, SettingsStorage,
-            SettingsThemeEditor,
+            SettingsAccounts, SettingsApis, SettingsAppearance, SettingsCompanion,
+            SettingsDeveloper, SettingsHelp, SettingsJava, SettingsLanguage, SettingsLauncher,
+            SettingsMinecraft, SettingsStorage, SettingsThemeEditor,
         },
     },
     onboarding::{
@@ -114,6 +114,8 @@ pub enum Route {
                 SettingsThemeEditor {},
                 #[route("/app/settings/minecraft")]
                 SettingsMinecraft {},
+                #[route("/app/settings/companion")]
+                SettingsCompanion {},
                 #[route("/app/settings/accounts")]
                 SettingsAccounts {},
                 #[route("/app/settings/launcher")]
@@ -174,6 +176,7 @@ impl Route {
             Route::SettingsAppearance { .. } => t("oneclient.routes.settings_appearance"),
             Route::SettingsThemeEditor { .. } => t("oneclient.routes.settings_theme_editor"),
             Route::SettingsMinecraft { .. } => t("oneclient.routes.settings_minecraft"),
+            Route::SettingsCompanion { .. } => t("oneclient.routes.settings_companion"),
             Route::SettingsAccounts { .. } => t("oneclient.routes.settings_accounts"),
             Route::SettingsLauncher { .. } => t("oneclient.routes.settings_launcher"),
             Route::SettingsJava { .. } => t("oneclient.routes.settings_java"),
