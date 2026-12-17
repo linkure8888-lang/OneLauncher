@@ -2,7 +2,7 @@ use freya::prelude::*;
 use oneclient_core::game::companion::{CompanionState, InstallOutcome};
 
 use super::{section_header, settings_page, settings_row};
-use crate::components::{Button, IconType};
+use crate::components::{Button, IconType, toggle_controlled};
 use crate::hooks::{use_active_cluster_id, use_dispatch};
 use crate::i18n::{t, tf};
 use crate::theme::{colors, text_size};
@@ -126,8 +126,82 @@ impl Component for SettingsCompanion {
                             .color(colors::fg_primary()),
                     ),
             ))
+            .child(section_header(t(
+                "oneclient.settings.companion.effects_section",
+            )))
+            .child(effects_row(*cluster_id.read()))
+            .child(
+                label()
+                    .text(t("oneclient.settings.companion.effects_hint"))
+                    .font_size(text_size(11.5))
+                    .color(colors::fg_secondary()),
+            )
             .into_element()
     }
+}
+
+/// One switch per render effect, stored in the mod's config so the game and the
+/// launcher always read the same value.
+fn effects_row(cluster_id: Option<i64>) -> impl IntoElement {
+    let effects = use_state(|| None::<oneclient_core::game::companion::Effects>);
+
+    let initial = effects;
+    use_hook(move || {
+        let effects = initial;
+        spawn(async move {
+            let mut effects = effects;
+            effects.set(Some(load_effects(cluster_id).await));
+        });
+    });
+
+    let current = effects.read().unwrap_or_default();
+    let clear_water = current.clear_water;
+
+    settings_row(
+        IconType::Sliders04,
+        t("oneclient.settings.companion.clear_water"),
+        t("oneclient.settings.companion.clear_water_description"),
+        toggle_controlled(
+            clear_water,
+            EventHandler::from(move |_: ()| {
+                let mut effects = effects;
+                spawn(async move {
+                    let mut next = effects.read().unwrap_or_default();
+                    next.clear_water = !next.clear_water;
+                    // Optimistic: the row flips at once, and a failed write puts it back
+                    effects.set(Some(next));
+                    if save_effects(cluster_id, next).await.is_err() {
+                        effects.set(None);
+                    }
+                });
+            }),
+        ),
+    )
+}
+
+async fn load_effects(cluster_id: Option<i64>) -> oneclient_core::game::companion::Effects {
+    let Ok(state) = crate::launcher::state() else {
+        return Default::default();
+    };
+    let Some(cluster) = resolve_cluster(&state, cluster_id).await else {
+        return Default::default();
+    };
+
+    oneclient_core::game::companion::effects(&cluster).await
+}
+
+async fn save_effects(
+    cluster_id: Option<i64>,
+    effects: oneclient_core::game::companion::Effects,
+) -> Result<(), String> {
+    let state = crate::launcher::state().map_err(|err| err.to_string())?;
+    let cluster = resolve_cluster(&state, cluster_id)
+        .await
+        .ok_or_else(|| t("oneclient.settings.companion.no_cluster").to_string())?;
+
+    oneclient_core::game::companion::set_effects(&cluster, effects)
+        .await
+        .map_err(|err| err.to_string())
 }
 
 /// Reads the installed version, remembering why it could not be read so the row

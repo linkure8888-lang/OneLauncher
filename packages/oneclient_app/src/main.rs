@@ -24,6 +24,22 @@ fn install_panic_report() {
     oneclient_core::panic_report::install();
 }
 
+/// Parses a boot route path such as `/app/settings/companion`. Returns `None`
+/// for anything the router would not recognise, so a typo falls back to Home
+/// instead of opening the not-found page.
+fn parse_route_path(path: &str) -> Option<oneclient_app::Route> {
+    use std::str::FromStr;
+
+    let path = path.trim();
+    let path = if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("/{path}")
+    };
+
+    oneclient_app::Route::from_str(&path).ok()
+}
+
 struct OneClientApp {
     needs_location: bool,
     start_maximized: bool,
@@ -33,6 +49,8 @@ struct OneClientApp {
     /// screenshotted without driving the hidden desk with the mouse.
     boot_settings_minecraft: bool,
     boot_settings_companion: bool,
+    /// Any page by path, for the visual pass over every screen.
+    boot_route_path: Option<String>,
 }
 
 impl App for OneClientApp {
@@ -113,6 +131,8 @@ impl App for OneClientApp {
             oneclient_app::hooks::BootRoute::SettingsCompanion
         } else if self.boot_settings_minecraft {
             oneclient_app::hooks::BootRoute::SettingsMinecraft
+        } else if let Some(path) = self.boot_route_path.as_deref().and_then(parse_route_path) {
+            oneclient_app::hooks::BootRoute::Path(path)
         } else {
             oneclient_app::hooks::BootRoute::Home
         });
@@ -271,6 +291,7 @@ fn main() {
         boot_share: Cell::new(cli.share.clone()),
         boot_settings_minecraft: cli.settings_minecraft,
         boot_settings_companion: cli.settings_companion,
+        boot_route_path: cli.route.clone(),
     })
     .with_title(constants::WINDOW_TITLE)
     .with_app_id(constants::WINDOW_APP_ID)

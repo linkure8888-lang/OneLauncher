@@ -49,16 +49,19 @@ pub fn use_start_maximized() -> bool {
 }
 
 /// Which page start-up should land on instead of Home. Set only by the
-/// `--settings-*` flags the automation desk passes to reach a page the
-/// mouse cannot be driven to.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// `--settings-*` and `--route=` flags the automation desk passes to reach a
+/// page the mouse cannot be driven to.
+#[derive(Clone, PartialEq)]
 pub enum BootRoute {
     Home,
     SettingsMinecraft,
     SettingsCompanion,
+    /// Any other page, named by its path on the command line. The desk needs
+    /// every screen for a visual pass, and one flag beats one flag per page.
+    Path(crate::Route),
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct BootRouteState(pub BootRoute);
 
 pub fn use_provide_boot_route(route: BootRoute) {
@@ -66,7 +69,7 @@ pub fn use_provide_boot_route(route: BootRoute) {
 }
 
 pub fn use_boot_route() -> BootRoute {
-    consume_root_context::<BootRouteState>().0
+    consume_root_context::<BootRouteState>().0.clone()
 }
 
 pub const BROWSER_COMPAT_DEFAULT: bool = true;

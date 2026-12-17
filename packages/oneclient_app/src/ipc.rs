@@ -384,6 +384,7 @@ mod tests {
                 portable: false,
                 settings_minecraft: false,
                 settings_companion: false,
+                route: None,
             }),
             IpcCommand::Launch("pack".into()),
         );
@@ -397,6 +398,7 @@ mod tests {
             portable: false,
             settings_minecraft: false,
             settings_companion: false,
+            route: None,
         });
         assert_eq!(command, IpcCommand::ImportShare("ABCDEFGH".into()));
         assert_eq!(IpcCommand::decode(&command.encode()), Some(command));

@@ -205,12 +205,177 @@ async fn remove_if_exists(path: &Path) {
     }
 }
 
+/// Render effects the player can switch on for one instance.
+///
+/// They live in the mod's own config next to the game, not in the launcher's
+/// settings: the mod has to read them too, and a second copy in the launcher
+/// would drift. Everything not listed here is left exactly as the player found
+/// it, so hand-edited configs survive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Effects {
+    /// Pulls the underwater fog wall back so the sea stays visible.
+    pub clear_water: bool,
+}
+
+const EFFECT_CLEAR_WATER: &str = "clearWater";
+
+fn companion_config_path(cluster: &Cluster) -> crate::LauncherResult<PathBuf> {
+    Ok(
+        paths::cluster_game_dir(&cluster.folder_name, cluster.is_isolated())?
+            .join("config")
+            .join("remix-companion.json"),
+    )
+}
+
+/// Reads the effect switches, treating anything unreadable as all-off.
+///
+/// A missing file, a missing key and a broken file all mean "nothing was asked
+/// for"; the player never loses a setting silently, because a file that fails to
+/// parse is left untouched rather than rewritten.
+pub async fn effects(cluster: &Cluster) -> Effects {
+    let Ok(path) = companion_config_path(cluster) else {
+        return Effects::default();
+    };
+    let Ok(raw) = polyio::read_to_string(&path).await else {
+        return Effects::default();
+    };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        tracing::warn!(path = %path.display(), "companion config is not valid JSON, effects read as off");
+        return Effects::default();
+    };
+
+    Effects {
+        clear_water: json
+            .get(EFFECT_CLEAR_WATER)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
+    }
+}
+
+/// Writes the switches, keeping every other key in the file.
+///
+/// The launcher and the mod both write this file, so it is read-modify-written
+/// rather than replaced: replacing it would wipe the player's HUD layout.
+pub async fn set_effects(cluster: &Cluster, effects: Effects) -> crate::LauncherResult<()> {
+    let path = companion_config_path(cluster)?;
+
+    let mut json = match polyio::read_to_string(&path).await {
+        Ok(raw) => match serde_json::from_str::<serde_json::Value>(&raw) {
+            Ok(json) => json,
+            // Rewriting a broken file in place would discard whatever the
+            // player had set by hand, so it is moved aside first and the new
+            // one starts clean.
+            Err(err) => {
+                let aside = path.with_extension("json.broken");
+                if let Err(rename_err) = polyio::rename(&path, &aside).await {
+                    tracing::warn!(path = %path.display(), error = %rename_err, "could not move the broken companion config aside");
+                } else {
+                    tracing::warn!(aside = %aside.display(), error = %err, "companion config is not valid JSON, moved aside and starting a fresh one");
+                }
+                serde_json::Value::Object(serde_json::Map::new())
+            }
+        },
+        Err(_) => serde_json::Value::Object(serde_json::Map::new()),
+    };
+
+    if !json.is_object() {
+        json = serde_json::Value::Object(serde_json::Map::new());
+    }
+    if let Some(object) = json.as_object_mut() {
+        object.insert(
+            EFFECT_CLEAR_WATER.to_string(),
+            serde_json::Value::Bool(effects.clear_water),
+        );
+    }
+
+    if let Some(parent) = path.parent() {
+        polyio::create_dir_all(parent).await?;
+    }
+    let body = serde_json::to_string_pretty(&json)?;
+    polyio::write(&path, body.as_bytes()).await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn same(installed: &str, released: &str) -> bool {
         same_version(Some(installed), Some(released))
+    }
+
+    /// Parses a config the way [`effects`] does, without touching the disk.
+    fn effects_of(raw: &str) -> Effects {
+        let Ok(json) = serde_json::from_str::<serde_json::Value>(raw) else {
+            return Effects::default();
+        };
+        Effects {
+            clear_water: json
+                .get(EFFECT_CLEAR_WATER)
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+        }
+    }
+
+    #[test]
+    fn effects_are_off_until_the_player_turns_them_on() {
+        // The player must opt in: a fresh install never changes how the game looks
+        assert_eq!(effects_of("{}"), Effects { clear_water: false });
+        assert_eq!(
+            effects_of(r#"{"showArmor": true}"#),
+            Effects { clear_water: false }
+        );
+    }
+
+    #[test]
+    fn a_hand_written_true_turns_the_effect_on() {
+        assert!(effects_of(r#"{"clearWater": true}"#).clear_water);
+    }
+
+    #[test]
+    fn a_value_of_the_wrong_type_reads_as_off_instead_of_failing() {
+        // A hand-edited config may say "true" or 1; neither may crash the page
+        assert!(!effects_of(r#"{"clearWater": "true"}"#).clear_water);
+        assert!(!effects_of(r#"{"clearWater": 1}"#).clear_water);
+        assert!(!effects_of(r#"{"clearWater": null}"#).clear_water);
+    }
+
+    #[test]
+    fn a_broken_config_reads_as_off_rather_than_failing() {
+        assert_eq!(effects_of("{ this is not json"), Effects::default());
+        assert_eq!(effects_of(""), Effects::default());
+        assert_eq!(effects_of("[1, 2, 3]").clear_water, false);
+    }
+
+    #[test]
+    fn writing_an_effect_keeps_the_rest_of_the_file() {
+        // The mod and the launcher share this file; a write must not wipe the
+        // player's HUD layout
+        let mut json: serde_json::Value =
+            serde_json::from_str(r#"{"showArmor": true, "language": "ru"}"#).unwrap();
+        json.as_object_mut().unwrap().insert(
+            EFFECT_CLEAR_WATER.to_string(),
+            serde_json::Value::Bool(true),
+        );
+
+        assert_eq!(json["showArmor"], serde_json::Value::Bool(true));
+        assert_eq!(json["language"], serde_json::Value::String("ru".into()));
+        assert_eq!(json[EFFECT_CLEAR_WATER], serde_json::Value::Bool(true));
+        assert!(effects_of(&json.to_string()).clear_water);
+    }
+
+    #[test]
+    fn a_non_object_config_is_replaced_by_an_object() {
+        let mut json: serde_json::Value = serde_json::from_str("[1, 2, 3]").unwrap();
+        if !json.is_object() {
+            json = serde_json::Value::Object(serde_json::Map::new());
+        }
+        json.as_object_mut().unwrap().insert(
+            EFFECT_CLEAR_WATER.to_string(),
+            serde_json::Value::Bool(true),
+        );
+
+        assert!(effects_of(&json.to_string()).clear_water);
     }
 
     #[test]

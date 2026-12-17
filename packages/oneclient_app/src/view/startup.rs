@@ -110,12 +110,12 @@ impl Component for Startup {
             } else if stale {
                 Route::OnboardingTerms {}
             } else {
-                // The hidden desk cannot be driven by the mouse, so a
-                // `--settings-*` flag lands straight on the page a screenshot
-                // is taken of
+                // The hidden desk cannot be driven by the mouse, so a boot
+                // route lands straight on the page a screenshot is taken of
                 match use_boot_route() {
                     crate::hooks::BootRoute::SettingsMinecraft => Route::SettingsMinecraft {},
                     crate::hooks::BootRoute::SettingsCompanion => Route::SettingsCompanion {},
+                    crate::hooks::BootRoute::Path(route) => route,
                     crate::hooks::BootRoute::Home => Route::Home {},
                 }
             };

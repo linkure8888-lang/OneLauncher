@@ -163,6 +163,13 @@ public class RemixConfig extends Config {
      */
     public String language = "auto";
 
+    /**
+     * Render effects (see {@code effects.RemixEffects}). Off by default and
+     * unannotated, so they stay out of the OneConfig page — the player asked for
+     * fewer switches there, and the launcher's Companion page owns these.
+     */
+    public boolean clearWater = false;
+
     /** Per-module position and scale, keyed by module id. Missing entries use the default spot. */
     public Map<String, Placement> placements = new LinkedHashMap<>();
 
@@ -212,6 +219,7 @@ public class RemixConfig extends Config {
     /** Copies every persisted value from {@code other} onto this instance. */
     private void apply(RemixConfig other) {
         showStatus = other.showStatus;
+        clearWater = other.clearWater;
         showArmor = other.showArmor;
         showWeapon = other.showWeapon;
         showTotems = other.showTotems;

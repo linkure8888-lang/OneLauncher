@@ -10,6 +10,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import org.polyfrost.oneconfig.api.ui.v1.OneConfigUI;
+import org.remixclient.companion.effects.RemixEffects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -50,6 +51,10 @@ public class RemixCompanionClient implements ClientModInitializer {
             LOGGER.error("[Remix Companion] Config init failed, using in-memory defaults.", t);
             config = new RemixConfig();
         }
+
+        // Render effects read plain booleans, not the config object: the mixins run
+        // every frame and must not touch anything that can be mid-reload.
+        RemixEffects.setClearWater(config.clearWater);
 
         // Hand the config page over to OneConfig: it builds the tree, applies its own
         // persisted store on top and lists the page in the GUI.

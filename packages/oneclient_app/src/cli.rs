@@ -8,6 +8,9 @@ pub struct Cli {
     pub settings_minecraft: bool,
     /// Opens Settings → Companion on start, same desk purpose as above.
     pub settings_companion: bool,
+    /// Opens any page by its path on start. The desk needs every screen for a
+    /// visual pass, and one flag beats one flag per page.
+    pub route: Option<String>,
 }
 
 impl Cli {
@@ -24,6 +27,10 @@ impl Cli {
                 cli.settings_minecraft = true;
             } else if arg == "--settings-companion" {
                 cli.settings_companion = true;
+            } else if let Some(value) = arg.strip_prefix("--route=") {
+                cli.route = non_empty(value.to_string());
+            } else if arg == "--route" {
+                cli.route = args.next().and_then(non_empty);
             } else if arg == "--portable" || arg == "-p" {
                 cli.portable = true;
             } else if let Some(value) = arg.strip_prefix("--share=") {
