@@ -627,6 +627,18 @@ do-not-reinvent: good free Modrinth mod beats own code; fair-play filter first).
   other agent's instances too. Freya performance metrics already in logs (`freya::metrics::performance`, RUST_LOG
   wins over UI_FLOOD_TARGETS) — profiling baseline needs zero code.
 
+## UI performance baseline (2026-12-17, measured by DeepSeek)
+
+External: release build process→window **60 ms**, →db ready **674 ms** (debug 467 ms / 1.09 s — irrelevant, players get release).
+Frames (Freya MetricsPlugin, `RUST_LOG=...freya::metrics::performance=debug`): skins/companion page avg
+`frame_ms` 5.30 (p95 5.88), `rendering_ms` 0.43, `layout_ms` 0.04; mods pages 0 frames over 16.7 ms out of 179.
+~90% of the frame is `presenting_ms` — GPU/vsync wait, not our code.
+
+**Verdict: UI is within budget — do not optimize our code.** No virtualization needed at current list sizes.
+Caveat: `layout_ms` is the only metric that grows linearly — if a future page renders 1000+ rows, re-measure
+before assuming. Regression gate: `Ctrl+Shift+P` overlay after every new screen. If players ever complain,
+the lever is the render path (Vulkan backend / fewer opacity layers), not component code.
+
 ## Next steps
 
 1. Verify Clear Water in-game (boss plays), then fire + weather as the second effects slice.
